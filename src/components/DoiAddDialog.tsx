@@ -30,6 +30,7 @@ import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
 import { cn, EJACULATION_METHODS, SCENES } from '@/lib/utils';
+import { getScenePresetLocation } from '@/lib/location';
 import { barkApi } from '@/lib/barkApi';
 
 const PUSH_TARGETS: Record<string, string> = {
@@ -159,9 +160,16 @@ const DoiAddDialog = ({ onAdd }: Props) => {
     reset: resetGeo,
   } = useGeolocation();
 
-  const activePosition = manualPosition ?? geoPosition;
-  const fieldStatus =
-    geoStatus === 'locating' ? 'locating' : geoStatus === 'error' && manualPosition ? 'success' : geoStatus;
+  const scenePreset = getScenePresetLocation(scene);
+  const activePosition = manualPosition ?? scenePreset ?? geoPosition;
+  const presetActive = !!scenePreset && !manualPosition;
+  const fieldStatus = presetActive
+    ? 'success'
+    : geoStatus === 'locating'
+      ? 'locating'
+      : geoStatus === 'error' && manualPosition
+        ? 'success'
+        : geoStatus;
 
   useEffect(() => {
     setManualPosition(null);
@@ -181,6 +189,13 @@ const DoiAddDialog = ({ onAdd }: Props) => {
   const handleManualSelect = (position: GeoPosition) => {
     resetGeo();
     setManualPosition(position);
+  };
+
+  const handleSceneChange = (nextScene: string) => {
+    setScene(nextScene);
+    if (getScenePresetLocation(nextScene)) {
+      setManualPosition(null);
+    }
   };
 
   const handleDurationChange = (value: number[]) => {
@@ -342,7 +357,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <FieldLabel icon={MapPin}>场景</FieldLabel>
-              <Select value={scene} onValueChange={setScene}>
+              <Select value={scene} onValueChange={handleSceneChange}>
                 <SelectTrigger className={selectTriggerClass}>
                   <SelectValue placeholder="请选择场景" />
                 </SelectTrigger>
@@ -383,6 +398,8 @@ const DoiAddDialog = ({ onAdd }: Props) => {
               onLocate={locate}
               onManualSelect={handleManualSelect}
               manualSelected={!!manualPosition}
+              locateDisabled={presetActive}
+              locateLabel="场景自动填充"
             />
           </div>
 

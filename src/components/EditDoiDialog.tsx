@@ -14,6 +14,7 @@ import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
 import StickerToggle from './StickerToggle';
 import { SCENES, EJACULATION_METHODS } from '@/lib/utils';
+import { getScenePresetLocation } from '@/lib/location';
 
 interface Props {
   record: DoiRecord | null;
@@ -39,6 +40,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [manualPosition, setManualPosition] = useState<GeoPosition | null>(null);
+  const [scenePreset, setScenePreset] = useState<GeoPosition | null>(null);
   const {
     status: geoStatus,
     position: geoPosition,
@@ -50,6 +52,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
   useEffect(() => {
     resetGeo();
     setManualPosition(null);
+    setScenePreset(null);
     if (record) {
       setDate(record.date || '');
       setTime(record.time || '');
@@ -75,8 +78,10 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
 
   if (!record) return null;
 
+  const presetActive = !!scenePreset && !manualPosition;
   const activeLocation =
     manualPosition ??
+    scenePreset ??
     (geoStatus === 'success' && geoPosition
       ? geoPosition
       : {
@@ -84,12 +89,25 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
           latitude: record.latitude,
           longitude: record.longitude,
         });
-  const fieldStatus =
-    geoStatus === 'locating' ? 'locating' : geoStatus === 'error' && manualPosition ? 'success' : geoStatus;
+  const fieldStatus = presetActive
+    ? 'success'
+    : geoStatus === 'locating'
+      ? 'locating'
+      : geoStatus === 'error' && manualPosition
+        ? 'success'
+        : geoStatus;
 
   const handleManualSelect = (position: GeoPosition) => {
     resetGeo();
     setManualPosition(position);
+  };
+
+  const handleSceneChange = (nextScene: string) => {
+    setScene(nextScene);
+    setScenePreset(getScenePresetLocation(nextScene));
+    if (getScenePresetLocation(nextScene)) {
+      setManualPosition(null);
+    }
   };
 
   const submit = async () => {
@@ -183,7 +201,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground ml-2">📍 doi场景</label>
-            <Select value={scene} onValueChange={setScene}>
+            <Select value={scene} onValueChange={handleSceneChange}>
               <SelectTrigger className="rounded-2xl border-2 border-primary/30 bg-primary/5 h-11 focus:ring-0 focus:border-primary">
                 <SelectValue placeholder="请选择场景" />
               </SelectTrigger>
@@ -206,6 +224,8 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
               onLocate={locate}
               onManualSelect={handleManualSelect}
               manualSelected={!!manualPosition}
+              locateDisabled={presetActive}
+              locateLabel="场景自动填充"
             />
           </div>
 

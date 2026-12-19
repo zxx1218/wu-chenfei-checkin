@@ -14,6 +14,8 @@ interface Props {
   onLocate: () => void;
   onManualSelect?: (position: GeoPosition) => void;
   manualSelected?: boolean;
+  locateDisabled?: boolean;
+  locateLabel?: string;
   idleText?: string;
 }
 
@@ -26,6 +28,8 @@ const LocationField = ({
   onLocate,
   onManualSelect,
   manualSelected = false,
+  locateDisabled = false,
+  locateLabel = '已自动填充',
   idleText = '点击右侧按钮获取当前所在位置',
 }: Props) => {
   const label = formatLocationLabel(locationName, latitude, longitude);
@@ -94,6 +98,7 @@ const LocationField = ({
         : displayStatus === 'locating'
           ? '定位中'
           : '定位';
+  const lockedByPreset = locateDisabled && !locating;
 
   const manualValue =
     manualSelected && label && typeof latitude === 'number' && typeof longitude === 'number'
@@ -126,14 +131,20 @@ const LocationField = ({
           variant="outline"
           size="sm"
           onClick={onLocate}
-          disabled={locating || displayStatus === 'unsupported'}
+          disabled={locating || displayStatus === 'unsupported' || locateDisabled}
           className={cn(
             'h-8 shrink-0 gap-1.5 rounded-lg border-border/70 bg-background/80 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
             displayStatus === 'success' && 'border-emerald-500/30 text-emerald-700 hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300',
           )}
         >
-          {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          {buttonLabel}
+          {locating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : lockedByPreset ? (
+            <MapPin className="h-3.5 w-3.5" />
+          ) : (
+            <RefreshCw className="h-3.5 w-3.5" />
+          )}
+          {lockedByPreset ? locateLabel : buttonLabel}
         </Button>
       </div>
       {onManualSelect && (
