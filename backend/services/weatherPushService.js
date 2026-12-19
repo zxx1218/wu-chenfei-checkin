@@ -162,29 +162,49 @@ class WeatherPushService {
     { key: '{location}', label: '地区', desc: '推送的地区名称', example: '浙江省湖州市德清县' },
   ];
 
-  // 预置模板
+  // 预置模板（iOS 通知仅显示前4行，模板均控制在4行内且每行尽量简短）
   static PRESET_TEMPLATES = [
     {
       id: 'cute_sunny',
       name: '☀️ 甜美晴天版',
-      template: '☀️ 早安呀{target}！今天{location}阳光超级好哦~\n🌡️ 当前温度：{temp}°C\n😊 天气：{text}\n💨 风力：{windDir}{windScale}级\n💧 湿度：{humidity}%\n✨ 记得涂防晒，戴墨镜哦！爱你哟~ 💕',
+      template: '☀️ 早安呀{target}！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，记得防晒哟~ 💕',
     },
     {
       id: 'cute_rainy',
       name: '🌧️ 温柔雨天版',
-      template: '🌧️ {target}，今天{location}下雨了呢！\n🌡️ 当前温度：{temp}°C\n☔ 天气：{text}\n💨 风力：{windDir}{windScale}级\n💧 湿度：{humidity}%\n☂️ 一定要带伞哦！别淋湿了，我会心疼的~ 💕',
+      template: '🌧️ {target}，今天下雨啦！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，记得带伞哦~ ☂️',
     },
     {
       id: 'simple',
       name: '📋 简洁实用版',
-      template: '📍 {location} 天气播报\n🌡️ 温度：{temp}°C | {text}\n💨 {windDir}{windScale}级 | 💧 湿度{humidity}%\n💡 出门注意天气变化哦~',
+      template: '📍{location} 天气播报\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级\n💡出门注意天气变化哦~',
     },
     {
       id: 'romantic',
       name: '💕 浪漫关怀版',
-      template: '💌 亲爱的{target}，新的一天~\n📍 {location} | 🌡️ {temp}°C | {text}\n🍃 {windDir}{windScale}级 | 💦 湿度{humidity}%\n🌸 不管天气怎样，有你的每天都是好天气 💖',
+      template: '💌 {target}，新的一天~\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，想你啦~ 💖',
     },
   ];
+
+  // 默认模板（同为4行精简结构）
+  static DEFAULT_TEMPLATES = {
+    sunny: [
+      '☀️ 早安呀{target}！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，记得防晒哦~ 💕',
+      '🌞 {target}，今天阳光超好~\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，多喝水哦~ 😘',
+    ],
+    cloudy: [
+      '☁️ 早安，{target}！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，记得带外套~ 💕',
+      '🌥️ {target}，阴天也舒适哦~\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，别着凉啦~ 😊',
+    ],
+    rainy: [
+      '🌧️ {target}，今天下雨啦！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，记得带伞哦~ ☂️',
+      '☔ {target}，下雨也要开心哦~\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，路滑注意安全~ 😘',
+    ],
+    default: [
+      '🌈 早安呀，{target}！\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，元气满满哦~ 💪',
+      '💫 早安{target}，新的一天~\n📍{location}\n🌡️{temp}°C {text} | 💧{humidity}%\n💨{windDir}{windScale}级，照顾好自己~ 💖',
+    ],
+  };
 
   // 模拟天气数据（用于预览）
   static MOCK_WEATHER = {
@@ -195,14 +215,18 @@ class WeatherPushService {
   static getDefaultTemplates() {
     const mockTarget = '小菲';
     const mockLocation = '浙江省湖州市德清县';
-    const mockWeather = this.MOCK_WEATHER;
-    const nickname = '我的小公主';
+    const mockWeatherByCategory = {
+      sunny: this.MOCK_WEATHER,
+      cloudy: { ...this.MOCK_WEATHER, text: '多云' },
+      rainy: { ...this.MOCK_WEATHER, text: '小雨', humidity: '70' },
+      default: this.MOCK_WEATHER,
+    };
 
     return {
-      sunny: `☀️ 早安呀${nickname}！今天${mockLocation}阳光超级好哦~\n🌡️ 当前温度：${mockWeather.temp}°C\n😊 天气：${mockWeather.text}\n💨 风力：${mockWeather.windDir}${mockWeather.windScale}级\n💧 湿度：${mockWeather.humidity}%\n✨ 记得涂防晒，戴墨镜哦！爱你哟~ 💕`,
-      cloudy: `☁️ 宝贝，今天${mockLocation}是阴天呢，不过也很舒适哦~\n🌡️ 当前温度：${mockWeather.temp}°C\n🌤️ 天气：${mockWeather.text}\n💨 风力：${mockWeather.windDir}${mockWeather.windScale}级\n💧 湿度：${mockWeather.humidity}%\n🎀 这样的天气最适合散步啦，要不要一起走走？💖`,
-      rainy: `🌧️ 小可爱，今天${mockLocation}下雨了呢！\n🌡️ 当前温度：${mockWeather.temp}°C\n☔ 天气：${mockWeather.text}\n💨 风力：${mockWeather.windDir}${mockWeather.windScale}级\n💧 湿度：${mockWeather.humidity}%\n☂️ 一定要带伞哦！别淋湿了，我会心疼的~ 💕`,
-      default: `🌈 早安我的女孩！新的一天开始啦~\n📍 地区：${mockLocation}\n🌡️ 当前温度：${mockWeather.temp}°C\n🌤️ 天气：${mockWeather.text}\n💨 风力：${mockWeather.windDir}${mockWeather.windScale}级\n💧 湿度：${mockWeather.humidity}%\n✨ 今天也要元气满满哦！加油！💪💕`,
+      sunny: this.replaceTemplateVariables(this.DEFAULT_TEMPLATES.sunny[0], mockWeatherByCategory.sunny, mockTarget, mockLocation),
+      cloudy: this.replaceTemplateVariables(this.DEFAULT_TEMPLATES.cloudy[0], mockWeatherByCategory.cloudy, mockTarget, mockLocation),
+      rainy: this.replaceTemplateVariables(this.DEFAULT_TEMPLATES.rainy[0], mockWeatherByCategory.rainy, mockTarget, mockLocation),
+      default: this.replaceTemplateVariables(this.DEFAULT_TEMPLATES.default[0], mockWeatherByCategory.default, mockTarget, mockLocation),
     };
   }
 
@@ -243,30 +267,7 @@ class WeatherPushService {
 
   // 可爱的天气消息模板
   static generateWeatherMessage(weatherData, target, locationName) {
-    const { temp, text, windDir, windScale, humidity } = weatherData;
-    
-    // 地区名称
-    const location = locationName || (target === '小菲' ? '浙江省湖州市德清县' : '浙江省湖州市吴兴区');
-    
-    // 根据天气状况选择不同的可爱模板
-    const templates = {
-      sunny: [
-        `☀️ 早安呀${target === '小菲' ? '我的小公主' : '亲爱的'}！今天${location}阳光超级好哦~\n🌡️ 当前温度：${temp}°C\n😊 天气：${text}\n💨 风力：${windDir}${windScale}级\n💧 湿度：${humidity}%\n✨ 记得涂防晒，戴墨镜哦！爱你哟~ 💕`,
-        `🌞 新的一天开始啦！今天${location}的阳光特别温暖呢~\n🌡️ 温度：${temp}°C\n☁️ 天气：${text}\n🍃 微风：${windDir}${windScale}级\n💦 湿度：${humidity}%\n🌸 出门前记得喝水，保持好心情哦！😘`
-      ],
-      cloudy: [
-        `☁️ ${target === '小菲' ? '宝贝' : '亲爱的'}，今天${location}是阴天呢，不过也很舒适哦~\n🌡️ 当前温度：${temp}°C\n🌤️ 天气：${text}\n💨 风力：${windDir}${windScale}级\n💧 湿度：${humidity}%\n🎀 这样的天气最适合散步啦，要不要一起走走？💖`,
-        `🌥️ 早安！虽然看不到太阳，但心情要像晴天一样哦~\n🌡️ 温度：${temp}°C\n☁️ 天气：${text}\n🍂 微风：${windDir}${windScale}级\n💦 湿度：${humidity}%\n💝 记得带件薄外套，别着凉啦！关心你~ 😊`
-      ],
-      rainy: [
-        `🌧️ ${target === '小菲' ? '小可爱' : '亲爱的'}，今天${location}下雨了呢！\n🌡️ 当前温度：${temp}°C\n☔ 天气：${text}\n💨 风力：${windDir}${windScale}级\n💧 湿度：${humidity}%\n☂️ 一定要带伞哦！别淋湿了，我会心疼的~ 💕`,
-        `☔ 下雨天也要开心哦！听雨声也是一种浪漫呢~\n🌡️ 温度：${temp}°C\n🌧️ 天气：${text}\n🍃 微风：${windDir}${windScale}级\n💦 湿度：${humidity}%\n🚗 路滑小心，注意安全！想你啦~ 😘`
-      ],
-      default: [
-        `🌈 早安${target === '小菲' ? '我的女孩' : '亲爱的'}！新的一天开始啦~\n📍 地区：${location}\n🌡️ 当前温度：${temp}°C\n🌤️ 天气：${text}\n💨 风力：${windDir}${windScale}级\n💧 湿度：${humidity}%\n✨ 今天也要元气满满哦！加油！💪💕`,
-        `💫 美好的一天从查看天气开始！\n📍 ${location}\n🌡️ 温度：${temp}°C\n☁️ 天气：${text}\n🍂 微风：${windDir}${windScale}级\n💦 湿度：${humidity}%\n🌸 记得照顾好自己，我永远关心你~ 😊💖`
-      ]
-    };
+    const { text } = weatherData;
 
     // 根据天气类型选择模板
     let category = 'default';
@@ -274,8 +275,9 @@ class WeatherPushService {
     else if (text.includes('云') || text.includes('阴')) category = 'cloudy';
     else if (text.includes('雨')) category = 'rainy';
 
-    const categoryTemplates = templates[category];
-    return categoryTemplates[Math.floor(Math.random() * categoryTemplates.length)];
+    const categoryTemplates = this.DEFAULT_TEMPLATES[category];
+    const template = categoryTemplates[Math.floor(Math.random() * categoryTemplates.length)];
+    return this.replaceTemplateVariables(template, weatherData, target, locationName);
   }
 
   // 从和风天气获取实时天气（需配置专属API Host）
