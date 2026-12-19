@@ -51,6 +51,7 @@ export interface PartnerReview {
   partnerPositionFeedback?: string;
   partnerComment?: string;
   partnerReviewer?: string;
+  doiRating?: DoiRecord['doiRating'];
 }
 
 function mapRecord(r: any): DoiRecord {
@@ -163,6 +164,7 @@ export function useDoiRecords() {
         partner_comment: review.partnerComment || null,
         partner_reviewer: review.partnerReviewer || null,
         partner_reviewed_at: new Date().toISOString(),
+        doi_rating: review.doiRating ?? null,
       });
       await fetchRecords();
       return true;

@@ -1,10 +1,26 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Trash2, Edit3, Play, CalendarIcon } from 'lucide-react';
+import {
+  BookHeart,
+  CalendarDays,
+  Clock3,
+  Droplets,
+  Edit3,
+  Flower2,
+  Heart,
+  HeartHandshake,
+  MapPin,
+  MessageSquareHeart,
+  Play,
+  Star,
+  Timer,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { DoiRecord, PartnerReview } from '@/hooks/useDoiRecords';
 import DoiReviewDialog from './DoiReviewDialog';
-import EditDoiDialog from './EditDoiDialog'; // 默认导入
-import { VideoPlayerDialog } from './VideoPlayerDialog'; // 导入视频播放组件
+import EditDoiDialog from './EditDoiDialog';
+import { VideoPlayerDialog } from './VideoPlayerDialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,15 +31,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Calendar } from '@/components/ui/calendar'; // 导入日历组件
+import { Calendar } from '@/components/ui/calendar';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@/components/ui/popover'; // 导入Popover组件
-import { format, subDays } from 'date-fns'; // 导入日期格式化函数
-import { zhCN } from 'date-fns/locale'; // 导入中文locale
-import { DateRange } from 'react-day-picker'; // 导入DateRange类型
+} from '@/components/ui/popover';
+import { format } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
+import { DateRange } from 'react-day-picker';
+import { cn } from '@/lib/utils';
 
 // 辅助函数：处理文本中的换行
 const formatTextWithLineBreaks = (text: string) => {
@@ -36,6 +53,13 @@ const formatTextWithLineBreaks = (text: string) => {
   ));
 };
 
+const RATING_META: Record<string, { emoji: string; className: string }> = {
+  '超赞': { emoji: '🍑', className: 'bg-pink-500/10 text-pink-600 dark:text-pink-400' },
+  '还行': { emoji: '🦋', className: 'bg-purple-500/10 text-purple-600 dark:text-purple-400' },
+  '一般': { emoji: '💧', className: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
+  '不太行': { emoji: '🍋', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' },
+};
+
 interface Props {
   records: DoiRecord[];
   onDelete: (id: string) => void;
@@ -45,39 +69,36 @@ interface Props {
 
 const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
   const [reviewing, setReviewing] = useState<DoiRecord | null>(null);
-  const [editing, setEditing] = useState<DoiRecord | null>(null); // 添加编辑状态
+  const [editing, setEditing] = useState<DoiRecord | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<string | null>(null);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
   const [currentVideoTitle, setCurrentVideoTitle] = useState<string>('');
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined); // 修改默认值为undefined，表示不过滤
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
   // 对记录进行排序：先按日期降序，再按时间降序
   const sortedRecords = [...records].sort((a, b) => {
-    // 首先比较日期
     const dateA = new Date(a.date);
     const dateB = new Date(b.date);
-    
+
     if (dateA.getTime() !== dateB.getTime()) {
-      return dateB.getTime() - dateA.getTime(); // 日期降序
+      return dateB.getTime() - dateA.getTime();
     }
-    
-    // 如果日期相同，再按时间降序排序
+
     if (a.time && b.time) {
-      return b.time.localeCompare(a.time); // 时间降序
+      return b.time.localeCompare(a.time);
     }
-    
+
     return 0;
   });
 
   // 根据日期范围过滤记录
   const filteredRecords = sortedRecords.filter(record => {
     if (!dateRange?.from && !dateRange?.to) {
-      // 如果没有设置日期范围，则显示所有记录
       return true;
     }
-    
+
     const recordDate = new Date(record.date);
     if (dateRange?.from && dateRange?.to) {
       return recordDate >= dateRange.from && recordDate <= dateRange.to;
@@ -89,7 +110,6 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
     return true;
   });
 
-  // 处理视频播放
   const handlePlayVideo = (r: DoiRecord) => {
     if (r.videoUrl) {
       setCurrentVideoUrl(r.videoUrl);
@@ -111,159 +131,267 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
     }
   };
 
-  const renderItem = (r: DoiRecord, key: string) => (
-    <li key={key} className="bg-muted/30 rounded-xl px-3 py-2 break-words">
-      <div className="flex flex-col sm:flex-row items-start sm:items-start justify-between gap-2">
-        <div className="text-sm flex-1 min-w-0 w-full break-words">
-          <div className="font-medium truncate">{r.date} · {r.time}</div>
-          <div className="text-xs text-muted-foreground truncate max-w-full">
-            {r.position || '—'} · {r.durationMinutes}分钟 · {'❤️'.repeat(Math.min(r.passionScore || 0, 10))}
-          </div>
-          {r.scene && <div className="text-xs text-muted-foreground truncate max-w-full">场景: {r.scene}</div>}
-          
-          {/* 显示DOI评价 */}
-          {r.doiRating && (
-            <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1 truncate">
-              <span className="font-medium">体验:</span>
-              <span className={`
-                inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium
-                ${r.doiRating === '超赞' ? 'bg-pink-100 text-pink-800' : 
-                  r.doiRating === '还行' ? 'bg-purple-100 text-purple-800' : 
-                  r.doiRating === '一般' ? 'bg-blue-100 text-blue-800' : 
-                  'bg-yellow-100 text-yellow-800'}
-              `}>
-                {r.doiRating === '超赞' ? '🍑' : 
-                 r.doiRating === '还行' ? '🦋' : 
-                 r.doiRating === '一般' ? '💧' : '🍋'} {r.doiRating}
+  const renderItem = (r: DoiRecord, key: string) => {
+    const positions = (r.position || '').split(/[、,，]/).map(p => p.trim()).filter(Boolean);
+    const rating = r.doiRating ? RATING_META[r.doiRating] : undefined;
+
+    return (
+      <li
+        key={key}
+        className="rounded-2xl border border-border/60 bg-muted/20 p-4 transition-colors hover:border-primary/25 hover:bg-primary/[0.03]"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+                <CalendarDays className="h-3 w-3" />
+                {r.date}
               </span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground">
+                <Clock3 className="h-3 w-3" />
+                {r.time}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <Timer className="h-3 w-3" />
+                {r.durationMinutes} 分钟
+              </span>
+              {(r.passionScore || 0) > 0 && (
+                <span className="inline-flex items-center gap-0.5">
+                  {Array.from({ length: Math.min(r.passionScore || 0, 10) }).map((_, i) => (
+                    <Heart key={i} className="h-3 w-3 fill-primary text-primary" />
+                  ))}
+                  <span className="ml-1 text-[11px] font-medium text-muted-foreground">{r.passionScore}/10</span>
+                </span>
+              )}
             </div>
-          )}
-          
-          <div className="text-xs text-muted-foreground flex flex-wrap gap-2 mt-1">
-            {(r.femaleOrgasm === true || r.femaleOrgasm === 1 || r.femaleOrgasm === '1') && <span className="text-green-600">♀️高潮</span>}
-            {(r.oralSex === true || r.oralSex === 1 || r.oralSex === '1') && <span className="text-blue-600">👄口交</span>}
-            {(r.oralExplosion === true || r.oralExplosion === 1 || r.oralExplosion === '1') && <span className="text-purple-600">💥口爆</span>}
-            {r.ejaculationMethod && <span className="text-orange-600 truncate max-w-[80px]">{r.ejaculationMethod}</span>}
+
+            {(positions.length > 0 || r.scene || rating) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {positions.map((p, i) => (
+                  <span
+                    key={`${p}-${i}`}
+                    className="rounded-md border border-border/60 bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground/80"
+                  >
+                    {p}
+                  </span>
+                ))}
+                {r.scene && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-secondary/10 px-1.5 py-0.5 text-[11px] font-medium text-secondary">
+                    <MapPin className="h-2.5 w-2.5" />
+                    {r.scene}
+                  </span>
+                )}
+                {rating && r.doiRating && (
+                  <span className={cn('rounded-md px-1.5 py-0.5 text-[11px] font-medium', rating.className)}>
+                    {rating.emoji} {r.doiRating}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(r.femaleOrgasm || r.oralSex || r.oralExplosion || r.ejaculationMethod) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {r.femaleOrgasm && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <Flower2 className="h-2.5 w-2.5" />高潮
+                  </span>
+                )}
+                {r.oralSex && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                    <HeartHandshake className="h-2.5 w-2.5" />口交
+                  </span>
+                )}
+                {r.oralExplosion && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-400">
+                    <Droplets className="h-2.5 w-2.5" />口爆
+                  </span>
+                )}
+                {r.ejaculationMethod && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    <Droplets className="h-2.5 w-2.5" />{r.ejaculationMethod}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {r.notes && (
+              <p className="rounded-xl border border-border/50 bg-background/70 px-3 py-2 text-xs italic leading-relaxed text-muted-foreground break-words whitespace-pre-line">
+                “{formatTextWithLineBreaks(r.notes)}”
+              </p>
+            )}
           </div>
-          {r.notes && <div className="text-xs text-muted-foreground mt-1 italic break-words whitespace-pre-line max-w-full">"{formatTextWithLineBreaks(r.notes)}"</div>}
-        </div>
-        <div className="flex items-center gap-1 shrink-0 self-start sm:self-auto pt-1 sm:pt-0">
-          {/* 如果记录有视频，则显示播放视频按钮 */}
-          {r.videoUrl && (
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="h-8 px-2 text-xs max-sm:w-full max-sm:justify-start"
-              onClick={() => handlePlayVideo(r)}
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1 sm:flex-col sm:items-end">
+            {r.videoUrl && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                onClick={() => handlePlayVideo(r)}
+              >
+                <Play />视频
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary"
+              onClick={() => setEditing(r)}
             >
-              <Play className="w-3 h-3 mr-1" /> 播放回忆视频
+              <Edit3 />编辑
             </Button>
-          )}
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            className="h-8 px-2 text-xs max-sm:w-full max-sm:justify-start"
-            onClick={() => setEditing(r)} // 添加编辑按钮点击事件
-          >
-            <Edit3 className="w-3 h-3 mr-1" /> 编辑
-          </Button>
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs max-sm:w-full max-sm:justify-start" onClick={() => setReviewing(r)}>
-            💌 {r.partnerReviewedAt ? '查看/修改' : '评价'}
-          </Button>
-          <Button variant="ghost" size="icon" className="max-sm:w-8 max-sm:h-8" onClick={() => handleDeleteClick(r.id)}>
-            <Trash2 className="w-4 h-4 text-destructive" />
-          </Button>
-        </div>
-      </div>
-      {r.partnerReviewedAt && (
-        <div className="mt-2 ml-1 pl-3 border-l-2 border-primary/40 bg-primary/5 rounded-r-lg py-1.5 pr-2 break-words">
-          <div className="text-xs font-medium text-primary truncate max-w-full">
-            💌 {r.partnerReviewer || 'TA'} 的评价
-            {r.partnerOverallScore != null && <span className="ml-1">· {'⭐'.repeat(Math.min(r.partnerOverallScore, 10))} {r.partnerOverallScore}/10</span>}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary"
+              onClick={() => setReviewing(r)}
+            >
+              <MessageSquareHeart />{r.partnerReviewedAt ? '查看评价' : '评价'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="删除记录"
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => handleDeleteClick(r.id)}
+            >
+              <Trash2 />
+            </Button>
           </div>
-          <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap gap-x-2">
-            {r.partnerDurationFeedback && <span className="truncate max-w-[100px]">时长：{r.partnerDurationFeedback}</span>}
-            {r.partnerPositionFeedback && <span className="truncate max-w-[100px]">体位：{r.partnerPositionFeedback}</span>}
-            {r.partnerPassionScore != null && <span>激情：{r.partnerPassionScore}/10</span>}
-          </div>
-          {r.partnerComment && <div className="text-xs mt-1 italic text-foreground/80 break-words whitespace-pre-line max-w-full">"{formatTextWithLineBreaks(r.partnerComment)}"</div>}
         </div>
-      )}
-    </li>
-  );
+
+        {r.partnerReviewedAt && (
+          <div className="mt-3 rounded-xl border border-primary/20 bg-primary/[0.05] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-primary">
+              <span className="inline-flex items-center gap-1">
+                <MessageSquareHeart className="h-3.5 w-3.5" />
+                {r.partnerReviewer || 'TA'} 的评价
+              </span>
+              {r.partnerOverallScore != null && (
+                <span className="inline-flex items-center gap-0.5 text-amber-500">
+                  <Star className="h-3 w-3 fill-current" />
+                  {r.partnerOverallScore}/10
+                </span>
+              )}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+              {r.partnerDurationFeedback && <span>时长：{r.partnerDurationFeedback}</span>}
+              {r.partnerPositionFeedback && <span>体位：{r.partnerPositionFeedback}</span>}
+              {r.partnerPassionScore != null && <span>激情：{r.partnerPassionScore}/10</span>}
+            </div>
+            {r.partnerComment && (
+              <p className="mt-1.5 text-xs italic leading-relaxed text-foreground/80 break-words whitespace-pre-line">
+                “{formatTextWithLineBreaks(r.partnerComment)}”
+              </p>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
-    <div className="bg-card rounded-2xl p-4 shadow-sm border border-border/50">
-      <div className="flex flex-col sm:flex-row items-center justify-between mb-3">
-        <h3 className="font-semibold flex items-center gap-2">
-          📖 历史记录
-        </h3>
-        <div className="w-full sm:w-64 mt-2 sm:mt-0">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-left font-normal"
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {dateRange?.from ? (
-                  dateRange.to ? (
-                    <>
-                      {format(dateRange.from, 'yyyy/MM/dd', { locale: zhCN })} - {format(dateRange.to, 'yyyy/MM/dd', { locale: zhCN })}
-                    </>
+    <section className="rounded-[2rem] border border-border/60 bg-card p-4 shadow-sm sm:p-6">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-amber-600 dark:text-amber-400">
+            <BookHeart className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground sm:text-lg">
+              历史记录
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                {filteredRecords.length} 条
+              </span>
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">按日期筛选，回顾每一次心动</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-full sm:w-64">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="h-10 w-full justify-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 text-left text-sm font-normal text-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground"
+                >
+                  <CalendarDays className="text-muted-foreground" />
+                  {dateRange?.from ? (
+                    dateRange.to ? (
+                      <span className="tabular-nums">
+                        {format(dateRange.from, 'yyyy/MM/dd', { locale: zhCN })} - {format(dateRange.to, 'yyyy/MM/dd', { locale: zhCN })}
+                      </span>
+                    ) : (
+                      <span className="tabular-nums">{format(dateRange.from, 'yyyy/MM/dd', { locale: zhCN })}</span>
+                    )
                   ) : (
-                    format(dateRange.from, 'yyyy/MM/dd', { locale: zhCN })
-                  )
-                ) : (
-                  <span>选择日期范围</span>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 bg-popover" align="start">
-              <Calendar
-                initialFocus
-                mode="range"
-                defaultMonth={dateRange?.from}
-                selected={dateRange}
-                onSelect={setDateRange}
-                numberOfMonths={1} // 只显示一个月份
-                locale={zhCN}
-                captionLayout="dropdown" // 使用下拉框显示年份和月份
-                fromYear={2020} // 设置年份选择的起始年
-                toYear={new Date().getFullYear() + 10} // 设置年份选择的结束年
-              />
-            </PopoverContent>
-          </Popover>
+                    <span className="text-muted-foreground/70">选择日期范围</span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto rounded-2xl border-border/60 bg-popover p-0 shadow-xl" align="start">
+                <Calendar
+                  initialFocus
+                  mode="range"
+                  defaultMonth={dateRange?.from}
+                  selected={dateRange}
+                  onSelect={setDateRange}
+                  numberOfMonths={1}
+                  locale={zhCN}
+                  captionLayout="dropdown"
+                  fromYear={2020}
+                  toYear={new Date().getFullYear() + 10}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+          {dateRange?.from && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="清除日期筛选"
+              className="h-10 w-10 shrink-0 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => setDateRange(undefined)}
+            >
+              <X />
+            </Button>
+          )}
         </div>
       </div>
-      
-      <div className="max-h-96 overflow-y-auto">
+
+      <div className="max-h-[560px] overflow-y-auto pr-1">
         {filteredRecords.length > 0 ? (
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {filteredRecords.map((r) => renderItem(r, r.id))}
           </ul>
         ) : (
-          <div className="text-center text-muted-foreground py-8">
-            没有找到匹配的记录
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground/70">
+              <BookHeart className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-sm font-medium text-foreground">
+              {dateRange?.from ? '没有找到匹配的记录' : '还没有历史记录'}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {dateRange?.from ? '试试调整或清除日期筛选' : '点击上方按钮记录第一个甜蜜时刻吧'}
+            </p>
           </div>
         )}
       </div>
-      
+
       <DoiReviewDialog
         record={reviewing}
         open={!!reviewing}
         onOpenChange={(v) => !v && setReviewing(null)}
         onSave={onSaveReview}
       />
-      {/* 添加编辑对话框 */}
       <EditDoiDialog
         record={editing}
         open={!!editing}
         onOpenChange={(v) => !v && setEditing(null)}
         onSave={onEdit}
       />
-      
-      {/* 视频播放对话框 */}
+
       <VideoPlayerDialog
         open={videoDialogOpen}
         onOpenChange={setVideoDialogOpen}
@@ -271,7 +399,6 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
         title={currentVideoTitle}
       />
 
-      {/* 删除确认对话框 */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="rounded-2xl border-2 border-destructive/30">
           <AlertDialogHeader>
@@ -285,8 +412,8 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={confirmDelete} 
+            <AlertDialogAction
+              onClick={confirmDelete}
               className="bg-destructive hover:bg-destructive/90"
             >
               确定删除
@@ -294,7 +421,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 };
 

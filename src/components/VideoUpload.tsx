@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
 import { Upload, Video, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024; // 5GB
 
@@ -22,6 +22,7 @@ const VideoUpload = ({
 }: VideoUploadProps) => {
   const [dragActive, setDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -46,6 +47,7 @@ const VideoUpload = ({
 
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
+    setFileName(file.name);
     onVideoSelect(file);
   };
 
@@ -71,6 +73,7 @@ const VideoUpload = ({
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
     }
+    setFileName('');
     if (fileInputRef.current) fileInputRef.current.value = '';
     onVideoSelect(null);
     onRemoveCurrentVideo?.();
@@ -81,101 +84,85 @@ const VideoUpload = ({
   const displayUrl = previewUrl || currentVideoUrl;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={(e) => handleFiles(e.target.files)}
+        accept="video/*"
+        className="hidden"
+      />
       <div
-        className={`relative border-2 border-dashed rounded-2xl p-6 text-center transition-colors ${
-          dragActive
-            ? 'border-primary bg-primary/10'
-            : 'border-primary/30 bg-primary/5 hover:bg-primary/10'
-        }`}
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
+        className={cn(
+          'rounded-2xl border border-dashed transition-colors',
+          dragActive
+            ? 'border-primary bg-primary/10'
+            : 'border-border/70 bg-muted/20 hover:border-primary/40 hover:bg-primary/[0.04]',
+        )}
       >
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={(e) => handleFiles(e.target.files)}
-          accept="video/*"
-          className="hidden"
-        />
-
-        <div className="flex flex-col items-center justify-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            {uploading ? (
-              <Loader2 className="w-6 h-6 text-primary animate-spin" />
-            ) : (
-              <Video className="w-6 h-6 text-primary" />
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-muted-foreground">
+        <button
+          type="button"
+          onClick={triggerFileSelect}
+          disabled={uploading}
+          className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left disabled:cursor-not-allowed"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-foreground">
               {uploading ? (
-                <span>正在上传视频...</span>
+                `正在上传视频… ${uploadProgress}%`
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={triggerFileSelect}
-                    className="text-primary font-bold underline hover:no-underline"
-                    disabled={uploading}
-                  >
-                    点击上传
-                  </button>{' '}
-                  或拖拽视频文件到此处
+                  点击<span className="text-primary">选择视频</span>，或拖拽到此处
                 </>
               )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {uploading
-                ? `上传进度: ${uploadProgress}%`
-                : '支持MP4、MOV、AVI等格式，最大5GB'}
-            </p>
-
+            </span>
+            <span className="mt-0.5 block text-[11px] text-muted-foreground">
+              {uploading ? '请稍候，上传完成后会自动保存' : '支持 MP4 / MOV / AVI 等格式 · 最大 5GB'}
+            </span>
             {uploading && (
-              <div className="w-full bg-primary/20 rounded-full h-1.5 mt-2">
-                <div
-                  className="bg-primary h-1.5 rounded-full transition-all duration-300 ease-out"
+              <span className="mt-2 block h-1.5 w-full overflow-hidden rounded-full bg-primary/15">
+                <span
+                  className="block h-full rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-300 ease-out"
                   style={{ width: `${uploadProgress}%` }}
                 />
-              </div>
+              </span>
             )}
-          </div>
-
-          <Button
-            type="button"
-            onClick={triggerFileSelect}
-            variant="outline"
-            size="sm"
-            className="mt-2 rounded-full"
-            disabled={uploading}
-          >
-            <Upload className="w-4 h-4 mr-2" />
-            选择视频
-          </Button>
-        </div>
+          </span>
+          {!uploading && (
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-border/70 bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground sm:inline-flex">
+              <Video className="h-3.5 w-3.5" />
+              选择文件
+            </span>
+          )}
+        </button>
       </div>
 
       {displayUrl && !uploading && (
-        <div className="space-y-3">
-          <div className="relative rounded-2xl overflow-hidden bg-gray-900 aspect-video flex items-center justify-center">
-            <video
-              src={displayUrl}
-              controls
-              className="w-full h-full object-contain"
-            />
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-background">
+          <div className="flex items-center justify-between gap-2 border-b border-border/50 px-3.5 py-2.5">
+            <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <Video className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate">{fileName || '当前视频'}</span>
+            </p>
+            <button
+              type="button"
+              onClick={removeVideo}
+              className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+            >
+              <X className="h-3.5 w-3.5" />
+              移除
+            </button>
           </div>
-          <Button
-            type="button"
-            onClick={removeVideo}
-            variant="outline"
-            className="w-full rounded-2xl border-destructive/30 bg-destructive/5 text-destructive hover:bg-destructive/10"
-          >
-            <X className="w-4 h-4 mr-2" />
-            移除视频
-          </Button>
+          <div className="flex aspect-video items-center justify-center bg-black">
+            <video src={displayUrl} controls className="h-full w-full object-contain" />
+          </div>
         </div>
       )}
     </div>
