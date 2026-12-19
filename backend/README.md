@@ -85,6 +85,7 @@ VITE_BARK_PUSH_URL=https://api.day.app/push
 VITE_BARK_JUMP_URL=http://cheerout.cn:40001
 VITE_BARK_KEY_ZXX=your_bark_key_zxx
 VITE_BARK_KEY_XIAOFEI=your_bark_key_xiaofei
+VITE_BARK_ICON_URL=
 VITE_WEATHER_API_KEY=your_weather_api_key
 VITE_WEATHER_API_HOST=
 LOG_RETENTION_DAYS=3d

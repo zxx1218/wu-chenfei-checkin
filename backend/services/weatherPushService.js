@@ -443,7 +443,7 @@ class WeatherPushService {
         body: body,
         level: 'active',
         sound: subscription.push_sound || 'bell',
-        icon: 'https://picsum.photos/id/10/400/300',
+        icon: process.env.VITE_BARK_ICON_URL || 'https://picsum.photos/id/10/400/300',
         group: '每日天气提醒',
         url: process.env.VITE_BARK_JUMP_URL || 'http://cheerout.cn:40001',
         device_keys: [device_key]

@@ -142,7 +142,7 @@ class IncomePushService {
         body,
         level: 'active',
         sound: config.push_sound || 'cash_register',
-        icon: 'https://picsum.photos/id/20/400/300',
+        icon: process.env.VITE_BARK_ICON_URL || 'https://picsum.photos/id/20/400/300',
         group: '收入提醒',
         url: process.env.VITE_BARK_JUMP_URL || 'http://cheerout.cn:40001',
         device_keys: [device_key],

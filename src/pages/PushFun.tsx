@@ -188,7 +188,7 @@ const PushFun = () => {
         body: message.body,
         level: 'active',
         sound: selectedSound,
-        icon: 'https://picsum.photos/id/237/400/300',
+        icon: import.meta.env.VITE_BARK_ICON_URL || 'https://picsum.photos/id/237/400/300',
         group: '小🍐的日常自定义推送',
         url: import.meta.env.VITE_BARK_JUMP_URL || 'http://cheerout.cn:40001',
         device_keys: [deviceKey]

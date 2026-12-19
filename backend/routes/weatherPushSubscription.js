@@ -46,6 +46,20 @@ router.get('/enabled', async (req, res) => {
   }
 });
 
+// 获取预置模板列表和默认模板
+router.get('/presets', (req, res) => {
+  try {
+    res.json({ 
+      data: WeatherPushService.PRESET_TEMPLATES,
+      variables: WeatherPushService.TEMPLATE_VARIABLES,
+      defaultTemplates: WeatherPushService.getDefaultTemplates(),
+    });
+  } catch (error) {
+    loggerHelper.logError('获取预置模板失败', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // 根据ID获取单个订阅
 router.get('/:id', async (req, res) => {
   const startTime = Date.now();
@@ -80,7 +94,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const startTime = Date.now();
   try {
-    const { target, device_key, push_time, enabled, message_template, push_type, location_name, latitude, longitude } = req.body;
+    const { target, device_key, push_time, enabled, message_template, push_type, push_sound, location_name, latitude, longitude } = req.body;
     
     if (!target || !device_key) {
       loggerHelper.logBusinessProcess(
@@ -113,6 +127,7 @@ router.post('/', async (req, res) => {
       enabled: enabled !== undefined ? enabled : 1,
       message_template: message_template || null,
       push_type: push_type || 'weather',
+      push_sound: push_sound || 'bell',
       location_name: location_name || null,
       latitude: latitude !== undefined ? latitude : null,
       longitude: longitude !== undefined ? longitude : null
@@ -137,7 +152,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   const startTime = Date.now();
   try {
-    const { target, device_key, push_time, enabled, message_template, push_type, location_name, latitude, longitude } = req.body;
+    const { target, device_key, push_time, enabled, message_template, push_type, push_sound, location_name, latitude, longitude } = req.body;
     
     loggerHelper.logBusinessProcess(
       'WeatherPushSubscription',
@@ -158,6 +173,7 @@ router.put('/:id', async (req, res) => {
       enabled,
       message_template: message_template || null,
       push_type: push_type || 'weather',
+      push_sound: push_sound || 'bell',
       location_name: location_name || null,
       latitude: latitude !== undefined ? latitude : null,
       longitude: longitude !== undefined ? longitude : null
@@ -267,20 +283,6 @@ router.post('/preview', (req, res) => {
     res.json({ data: result });
   } catch (error) {
     loggerHelper.logError('模板预览失败', error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 获取预置模板列表和默认模板
-router.get('/presets', (req, res) => {
-  try {
-    res.json({ 
-      data: WeatherPushService.PRESET_TEMPLATES,
-      variables: WeatherPushService.TEMPLATE_VARIABLES,
-      defaultTemplates: WeatherPushService.getDefaultTemplates(),
-    });
-  } catch (error) {
-    loggerHelper.logError('获取预置模板失败', error);
     res.status(500).json({ error: error.message });
   }
 });

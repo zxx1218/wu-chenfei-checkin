@@ -87,7 +87,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
         body: '主人刚刚偷偷记录了一个甜蜜时刻，快去看看并留下你的小爪印吧！😘',
         level: 'active',
         sound: 'multiwayinvitation',
-        icon: 'https://picsum.photos/id/237/400/300',
+        icon: import.meta.env.VITE_BARK_ICON_URL || 'https://picsum.photos/id/237/400/300',
         group: 'doi记录',
         url: import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://cheerout.cn:40001',
         device_keys: deviceKeys,
