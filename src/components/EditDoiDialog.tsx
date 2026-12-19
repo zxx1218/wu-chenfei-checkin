@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Heart, Loader2, Check } from 'lucide-react';
 import type { DoiRecord } from '@/hooks/useDoiRecords';
-import { useGeolocation } from '@/hooks/useGeolocation';
+import { useGeolocation, type GeoPosition } from '@/hooks/useGeolocation';
 import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
@@ -38,6 +38,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
   const [videoUrls, setVideoUrls] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [manualPosition, setManualPosition] = useState<GeoPosition | null>(null);
   const {
     status: geoStatus,
     position: geoPosition,
@@ -48,6 +49,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
 
   useEffect(() => {
     resetGeo();
+    setManualPosition(null);
     if (record) {
       setDate(record.date || '');
       setTime(record.time || '');
@@ -65,16 +67,30 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
     }
   }, [record, resetGeo]);
 
+  useEffect(() => {
+    if (geoStatus === 'success' && geoPosition) {
+      setManualPosition(null);
+    }
+  }, [geoStatus, geoPosition]);
+
   if (!record) return null;
 
   const activeLocation =
-    geoStatus === 'success' && geoPosition
+    manualPosition ??
+    (geoStatus === 'success' && geoPosition
       ? geoPosition
       : {
           locationName: record.locationName || '',
           latitude: record.latitude,
           longitude: record.longitude,
-        };
+        });
+  const fieldStatus =
+    geoStatus === 'locating' ? 'locating' : geoStatus === 'error' && manualPosition ? 'success' : geoStatus;
+
+  const handleManualSelect = (position: GeoPosition) => {
+    resetGeo();
+    setManualPosition(position);
+  };
 
   const submit = async () => {
     const updatedData: Partial<DoiRecord> = {
@@ -182,12 +198,14 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground ml-2">📍 当前位置</label>
             <LocationField
-              status={geoStatus}
+              status={fieldStatus}
               locationName={activeLocation.locationName}
               latitude={activeLocation.latitude}
               longitude={activeLocation.longitude}
               errorMessage={geoError}
               onLocate={locate}
+              onManualSelect={handleManualSelect}
+              manualSelected={!!manualPosition}
             />
           </div>
 

@@ -25,7 +25,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { NewDoiRecord } from '@/hooks/useDoiRecords';
-import { useGeolocation } from '@/hooks/useGeolocation';
+import { useGeolocation, type GeoPosition } from '@/hooks/useGeolocation';
 import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
@@ -150,6 +150,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pushTargets, setPushTargets] = useState<string[]>([]);
+  const [manualPosition, setManualPosition] = useState<GeoPosition | null>(null);
   const {
     status: geoStatus,
     position: geoPosition,
@@ -158,13 +159,29 @@ const DoiAddDialog = ({ onAdd }: Props) => {
     reset: resetGeo,
   } = useGeolocation();
 
+  const activePosition = manualPosition ?? geoPosition;
+  const fieldStatus =
+    geoStatus === 'locating' ? 'locating' : geoStatus === 'error' && manualPosition ? 'success' : geoStatus;
+
   useEffect(() => {
+    setManualPosition(null);
     if (open) {
       locate();
     } else {
       resetGeo();
     }
   }, [open, locate, resetGeo]);
+
+  useEffect(() => {
+    if (geoStatus === 'success' && geoPosition) {
+      setManualPosition(null);
+    }
+  }, [geoStatus, geoPosition]);
+
+  const handleManualSelect = (position: GeoPosition) => {
+    resetGeo();
+    setManualPosition(position);
+  };
 
   const handleDurationChange = (value: number[]) => {
     setDuration(value[0]);
@@ -197,6 +214,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
     setUploading(false);
     setUploadProgress(0);
     setPushTargets([]);
+    setManualPosition(null);
   };
 
   const sendPush = async (targets: string[]) => {
@@ -233,9 +251,9 @@ const DoiAddDialog = ({ onAdd }: Props) => {
       passionScore: passion,
       notes: notes.trim() || undefined,
       scene: scene || undefined,
-      locationName: geoPosition?.locationName || undefined,
-      latitude: geoPosition?.latitude,
-      longitude: geoPosition?.longitude,
+      locationName: activePosition?.locationName || undefined,
+      latitude: activePosition?.latitude,
+      longitude: activePosition?.longitude,
       femaleOrgasm,
       oralSex,
       oralExplosion,
@@ -357,12 +375,14 @@ const DoiAddDialog = ({ onAdd }: Props) => {
           <div>
             <FieldLabel icon={LocateFixed}>当前位置</FieldLabel>
             <LocationField
-              status={geoStatus}
-              locationName={geoPosition?.locationName}
-              latitude={geoPosition?.latitude}
-              longitude={geoPosition?.longitude}
+              status={fieldStatus}
+              locationName={activePosition?.locationName}
+              latitude={activePosition?.latitude}
+              longitude={activePosition?.longitude}
               errorMessage={geoError}
               onLocate={locate}
+              onManualSelect={handleManualSelect}
+              manualSelected={!!manualPosition}
             />
           </div>
 
