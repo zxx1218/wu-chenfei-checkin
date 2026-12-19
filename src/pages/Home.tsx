@@ -118,7 +118,7 @@ const Home = () => {
               </div>
               <div className="flex-1">
                 <h2 className="text-xl font-semibold text-foreground">定时推送管理</h2>
-                <p className="text-sm text-muted-foreground">配置每天自动推送消息（当前支持天气）</p>
+                <p className="text-sm text-muted-foreground">配置每天自动推送天气和收入</p>
               </div>
               <span className="text-muted-foreground/50 group-hover:text-primary group-hover:translate-x-1 transition-all duration-300 text-xl">→</span>
             </div>

@@ -53,76 +53,24 @@ class IncomePushService {
   }
 
   static generateDailySalaryMessage(config) {
-    const { item_name, salary_details } = config;
-    const details = salary_details || {};
+    const details = config.salary_details || {};
     const workingDays = Number(details.working_days) || 21.75;
     const monthlyNet = this.calcMonthlyNet(details);
     const dailyWage = monthlyNet / workingDays;
+    const workingDaysPassed = HolidayUtil.countWorkingDaysThisMonth();
+    const monthEarned = dailyWage * workingDaysPassed;
 
     const now = new Date();
-    const year = now.getFullYear();
     const month = now.getMonth() + 1;
     const day = now.getDate();
     const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
     const weekDay = weekDays[now.getDay()];
 
-    const lines = [];
-    lines.push(`💰 今日到手：¥${formatMoney(dailyWage)}`);
-    lines.push(`📅 ${year}年${month}月${day}日 星期${weekDay}`);
-    lines.push('');
-    lines.push(`📊 月实发 ¥${formatMoney(monthlyNet)} ÷ ${workingDays}个工作日`);
-
-    const incomeFields = this.SALARY_FIELDS.filter(f => f.type === 'income');
-    const deductionFields = this.SALARY_FIELDS.filter(f => f.type === 'deduction');
-
-    const hasDetails = this.SALARY_FIELDS.some(f => {
-      const v = details[f.key];
-      return v !== undefined && v !== null && Number(v) !== 0;
-    });
-
-    if (hasDetails) {
-      lines.push('');
-      lines.push('── 薪资明细 ──');
-
-      const totalIncome = incomeFields.reduce((s, f) => s + (Number(details[f.key]) || 0), 0);
-      const totalDeduction = deductionFields.reduce((s, f) => s + (Number(details[f.key]) || 0), 0);
-
-      for (const field of incomeFields) {
-        const val = details[field.key];
-        if (val !== undefined && val !== null && Number(val) !== 0) {
-          lines.push(`${field.icon} ${field.label}：¥${formatMoney(val)}`);
-        }
-      }
-      if (totalIncome > 0) {
-        lines.push(`  小计：¥${formatMoney(totalIncome)}`);
-      }
-
-      lines.push('');
-      for (const field of deductionFields) {
-        const val = details[field.key];
-        if (val !== undefined && val !== null && Number(val) !== 0) {
-          lines.push(`${field.icon} ${field.label}：-¥${formatMoney(Math.abs(Number(val)))}`);
-        }
-      }
-      if (totalDeduction > 0) {
-        lines.push(`  小计：-¥${formatMoney(totalDeduction)}`);
-      }
-
-      lines.push('');
-      lines.push(`✅ 月到手：¥${formatMoney(monthlyNet)}`);
-    }
-
-    lines.push('');
-    const messages = [
-      '💪 辛苦啦，今天也是努力的一天！',
-      '🌟 每一天的付出都值得~',
-      '🎯 日积月累，未来可期！',
-      '💕 认真赚钱的样子最酷~',
-      '✨ 今天也是充实搬砖的一天！',
-    ];
-    lines.push(messages[Math.floor(Math.random() * messages.length)]);
-
-    return lines.join('\n');
+    return {
+      title: `💰 今日到手：¥${formatMoney(dailyWage)}`,
+      subtitle: `本月已赚 ¥${formatMoney(monthEarned)}（${workingDaysPassed}个工作日）`,
+      body: `${month}月${day}日 星期${weekDay}`,
+    };
   }
 
   static generateIncomeMessage(config) {
@@ -132,23 +80,11 @@ class IncomePushService {
     const month = now.getMonth() + 1;
     const day = now.getDate();
 
-    const lines = [];
-    lines.push(`💰 今日收入`);
-    lines.push(`📌 ${item_name || '收入'}`);
-    lines.push(`📅 ${month}月${day}日`);
-    lines.push(`💵 金额：¥${formatMoney(amount)}`);
-    lines.push('');
-
-    const messages = [
-      '💪 赚钱小能手就是你！',
-      '🎉 又入账一笔，开心~',
-      '🌟 努力终有回报！',
-      '💕 今天也是收获满满的一天~',
-      '✨ 积少成多，未来可期！',
-    ];
-    lines.push(messages[Math.floor(Math.random() * messages.length)]);
-
-    return lines.join('\n');
+    return {
+      title: `💰 今日收入：¥${formatMoney(amount)}`,
+      subtitle: item_name || '收入',
+      body: `${month}月${day}日`,
+    };
   }
 
   static generateMessage(config) {
@@ -157,13 +93,24 @@ class IncomePushService {
       const workingDays = Number(details.working_days) || 21.75;
       const monthlyNet = config.item_type === 'salary' ? this.calcMonthlyNet(details) : config.amount;
       const dailyWage = config.item_type === 'salary' ? monthlyNet / workingDays : config.amount;
+      const workingDaysPassed = config.item_type === 'salary' ? HolidayUtil.countWorkingDaysThisMonth() : 0;
+      const monthEarned = dailyWage * workingDaysPassed;
 
-      return config.push_message
+      const text = config.push_message
         .replace(/{daily_wage}/g, formatMoney(dailyWage))
         .replace(/{monthly_net}/g, formatMoney(monthlyNet))
+        .replace(/{month_earned}/g, formatMoney(monthEarned))
         .replace(/{working_days}/g, String(workingDays))
+        .replace(/{working_days_passed}/g, String(workingDaysPassed))
         .replace(/{amount}/g, formatMoney(dailyWage))
         .replace(/{item_name}/g, config.item_name || '收入');
+
+      const lines = text.split('\n');
+      return {
+        title: lines[0] || '',
+        subtitle: lines[1] || '',
+        body: lines.slice(2).join('\n'),
+      };
     }
 
     if (config.item_type === 'salary') {
@@ -183,16 +130,18 @@ class IncomePushService {
         return false;
       }
 
-      const message = this.generateMessage(config);
-      const title = message.split('\n')[0];
-      const body = message.split('\n').slice(1).join('\n');
+      const msg = this.generateMessage(config);
+      const title = msg.title || '';
+      const subtitle = msg.subtitle || '';
+      const body = msg.body || '';
 
       const barkUrl = process.env.VITE_BARK_PUSH_URL || 'https://api.day.app/push';
       const payload = {
         title,
+        subtitle,
         body,
         level: 'active',
-        sound: 'cash_register',
+        sound: config.push_sound || 'cash_register',
         icon: 'https://picsum.photos/id/20/400/300',
         group: '收入提醒',
         url: process.env.VITE_BARK_JUMP_URL || 'http://cheerout.cn:40001',
@@ -222,7 +171,7 @@ class IncomePushService {
               loggerHelper.logPerformance('IncomePush_Success', Date.now() - startTime, { target });
               try {
                 await PushHistory.create({
-                  title, body, target, device_key,
+                  title: [title, subtitle].filter(Boolean).join(' | '), body, target, device_key,
                   sound: 'cash_register', status: 'success', push_type: 'income',
                 });
               } catch (e) { loggerHelper.logError('记录收入推送历史失败', e); }
@@ -231,7 +180,7 @@ class IncomePushService {
               loggerHelper.logError(`Bark API返回错误: ${res.statusCode}`, new Error(data));
               try {
                 await PushHistory.create({
-                  title, body, target, device_key,
+                  title: [title, subtitle].filter(Boolean).join(' | '), body, target, device_key,
                   sound: 'cash_register', status: 'failed', push_type: 'income',
                 });
               } catch (e) { loggerHelper.logError('记录收入推送历史失败', e); }
@@ -244,7 +193,7 @@ class IncomePushService {
           loggerHelper.logError('收入推送请求失败', error);
           try {
             await PushHistory.create({
-              title, body, target, device_key,
+              title: [title, subtitle].filter(Boolean).join(' | '), body, target, device_key,
               sound: 'cash_register', status: 'failed', push_type: 'income',
             });
           } catch (e) { loggerHelper.logError('记录收入推送历史失败', e); }
@@ -325,15 +274,15 @@ class IncomePushService {
 
   static previewMessage(config) {
     try {
-      const message = this.generateMessage(config);
-      const lines = message.split('\n');
+      const msg = this.generateMessage(config);
       return {
-        title: lines[0],
-        body: lines.slice(1).join('\n'),
-        fullText: message,
+        title: msg.title || '',
+        subtitle: msg.subtitle || '',
+        body: msg.body || '',
+        fullText: [msg.title, msg.subtitle, msg.body].filter(Boolean).join('\n'),
       };
     } catch (error) {
-      return { title: '', body: '', error: error.message };
+      return { title: '', subtitle: '', body: '', error: error.message };
     }
   }
 }

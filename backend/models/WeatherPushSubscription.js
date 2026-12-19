@@ -26,28 +26,29 @@ class WeatherPushSubscription {
       enabled = 1, 
       message_template = null, 
       push_type = 'weather',
+      push_sound = 'bell',
       location_name = null,
       latitude = null,
       longitude = null
     } = data;
     
     const [result] = await promisePool.query(
-      `INSERT INTO weather_push_subscription (id, push_type, target, device_key, push_time, enabled, message_template, location_name, latitude, longitude) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, push_type, target, device_key, push_time, enabled, message_template, location_name, latitude, longitude]
+      `INSERT INTO weather_push_subscription (id, push_type, target, device_key, push_time, enabled, message_template, push_sound, location_name, latitude, longitude) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, push_type, target, device_key, push_time, enabled, message_template, push_sound, location_name, latitude, longitude]
     );
     
-    return { id, push_type, target, device_key, push_time, enabled, message_template, location_name, latitude, longitude };
+    return { id, push_type, target, device_key, push_time, enabled, message_template, push_sound, location_name, latitude, longitude };
   }
 
   static async update(id, data) {
-    const { target, device_key, push_time, enabled, message_template, push_type, location_name, latitude, longitude } = data;
+    const { target, device_key, push_time, enabled, message_template, push_type, push_sound, location_name, latitude, longitude } = data;
     
     const [result] = await promisePool.query(
       `UPDATE weather_push_subscription 
-       SET target = ?, device_key = ?, push_time = ?, enabled = ?, message_template = ?, push_type = ?, location_name = ?, latitude = ?, longitude = ?
+       SET target = ?, device_key = ?, push_time = ?, enabled = ?, message_template = ?, push_type = ?, push_sound = ?, location_name = ?, latitude = ?, longitude = ?
        WHERE id = ?`,
-      [target, device_key, push_time, enabled, message_template, push_type || 'weather', location_name, latitude, longitude, id]
+      [target, device_key, push_time, enabled, message_template, push_type || 'weather', push_sound || 'bell', location_name, latitude, longitude, id]
     );
     
     return result.affectedRows > 0;

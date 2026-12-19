@@ -65,27 +65,30 @@ npm install -g pm2
 
 #### 3. 配置环境变量
 
-复制 `.env.example` 文件并修改相应配置：
-
-```bash
-cp .env.example .env
-```
-
-编辑 `.env` 文件，配置你的 MySQL 连接信息：
+所有环境配置统一在项目根目录的 `.env` 文件中维护（不再区分 `.env.example` 和 `.env.production`），直接编辑根目录 `.env` 即可：
 
 ```env
 DB_HOST=localhost
 DB_USER=your_mysql_username
 DB_PASSWORD=your_mysql_password
-DB_NAME=checkin_db
+DB_NAME=wcf_daily_life
 DB_PORT=3306
 PORT=20010
 NODE_ENV=production
-MINIO_ENDPOINT=localhost
-MINIO_PORT=9000
+MINIO_ENDPOINT=localhost:9000
+MINIO_BUCKET=wcf-doi-video
 MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET_NAME=checkin-videos
+MINIO_USE_SSL=false
+VITE_BARK_PUSH_ENABLED=true
+VITE_BARK_PUSH_URL=https://api.day.app/push
+VITE_BARK_JUMP_URL=http://cheerout.cn:40001
+VITE_BARK_KEY_ZXX=your_bark_key_zxx
+VITE_BARK_KEY_XIAOFEI=your_bark_key_xiaofei
+VITE_WEATHER_API_KEY=your_weather_api_key
+VITE_WEATHER_API_HOST=
+LOG_RETENTION_DAYS=3d
+VITE_API_BASE_URL=http://cheerout.cn:20010/api
 ```
 
 #### 4. 初始化数据库

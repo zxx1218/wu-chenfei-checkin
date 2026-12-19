@@ -1,9 +1,14 @@
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ScheduledPushManager } from '@/components/ScheduledPushManager';
 import { IncomePushManager } from '@/components/IncomePushManager';
+import PushHistoryView from '@/components/PushHistoryView';
 import { ArrowLeft } from 'lucide-react';
 
 const ScheduledPush = () => {
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const handlePushCompleted = useCallback(() => setHistoryRefreshKey(k => k + 1), []);
+
   return (
     <div className="min-h-screen bg-background">
       <div className="container max-w-lg mx-auto px-3 sm:px-4 py-6 sm:py-8">
@@ -21,8 +26,9 @@ const ScheduledPush = () => {
         </header>
 
         <div className="space-y-4">
-          <ScheduledPushManager />
-          <IncomePushManager />
+          <ScheduledPushManager onPushCompleted={handlePushCompleted} />
+          <IncomePushManager onPushCompleted={handlePushCompleted} />
+          <PushHistoryView refreshKey={historyRefreshKey} />
         </div>
       </div>
     </div>

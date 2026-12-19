@@ -3,27 +3,32 @@ const router = express.Router();
 const PushHistory = require('../models/PushHistory');
 const loggerHelper = require('../utils/loggerHelper');
 
-// 获取所有历史记录（支持 push_type 过滤）
+// 获取所有历史记录（支持 push_type 过滤，逗号分隔可传多个类型，支持分页）
 router.get('/', async (req, res) => {
   const startTime = Date.now();
   try {
-    const { push_type, limit } = req.query;
-    let records;
-    if (push_type) {
-      records = await PushHistory.findByType(push_type, parseInt(limit) || 100);
-    } else {
-      records = await PushHistory.findAll();
-    }
+    const { push_type, page, page_size } = req.query;
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const pageSizeNum = Math.min(100, Math.max(1, parseInt(page_size) || 20));
+    const pushTypes = push_type
+      ? String(push_type).split(',').map(t => t.trim()).filter(Boolean)
+      : [];
+
+    const result = await PushHistory.findPaginated({
+      page: pageNum,
+      pageSize: pageSizeNum,
+      pushTypes,
+    });
     
     loggerHelper.logDatabaseOperation(
       'READ',
       'push_history',
-      { query: push_type ? 'findByType' : 'findAll', push_type },
-      { success: true, count: records.length },
+      { query: 'findPaginated', push_type, page: pageNum, page_size: pageSizeNum },
+      { success: true, count: result.data.length, total: result.total },
       startTime
     );
     
-    res.json({ data: records });
+    res.json(result);
   } catch (error) {
     loggerHelper.logError('获取推送历史失败', error);
     res.status(500).json({ error: error.message });

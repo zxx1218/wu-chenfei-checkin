@@ -64,6 +64,27 @@ class PushHistory {
     );
     return rows;
   }
+
+  static async findPaginated({ page = 1, pageSize = 20, pushTypes = [] } = {}) {
+    const offset = (page - 1) * pageSize;
+    const types = Array.isArray(pushTypes) ? pushTypes.filter(Boolean) : [];
+    const where = types.length > 0
+      ? ` WHERE push_type IN (${types.map(() => '?').join(', ')})`
+      : '';
+
+    const countSql = `SELECT COUNT(*) as total FROM push_history${where}`;
+    const dataSql = `SELECT * FROM push_history${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`;
+
+    const [[{ total }]] = await promisePool.query(countSql, types);
+    const [rows] = await promisePool.query(dataSql, [...types, pageSize, offset]);
+
+    const successSql = `SELECT COUNT(*) as c FROM push_history WHERE status = ?${
+      types.length > 0 ? ` AND push_type IN (${types.map(() => '?').join(', ')})` : ''
+    }`;
+    const [[{ c: successCount }]] = await promisePool.query(successSql, ['success', ...types]);
+
+    return { data: rows, total, page, pageSize, successCount };
+  }
 }
 
 module.exports = PushHistory;

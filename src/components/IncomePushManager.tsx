@@ -8,10 +8,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { incomePushApi, pushHistoryApi, getDeviceKeyByTarget } from '@/lib/api';
+import { incomePushApi, getDeviceKeyByTarget } from '@/lib/api';
+import { PUSH_SOUNDS } from '@/lib/pushSounds';
 import {
-  DollarSign, Clock, Send, Plus, Trash2, Edit2, Loader2, History,
-  CheckCircle2, XCircle, ChevronDown, ChevronUp, Coins,
+  DollarSign, Clock, Send, Plus, Trash2, Edit2, Loader2, Coins,
 } from 'lucide-react';
 
 interface IncomeConfig {
@@ -23,6 +23,7 @@ interface IncomeConfig {
   push_time: string;
   push_day: number;
   push_frequency: string;
+  push_sound: string;
   amount: number;
   salary_details: Record<string, number> | null;
   push_message: string | null;
@@ -37,14 +38,8 @@ interface SalaryField {
   type: 'income' | 'deduction';
 }
 
-interface PushRecord {
-  id: string;
-  title: string;
-  body: string;
-  target: string;
-  status: string;
-  push_type: string;
-  created_at: string;
+interface IncomePushManagerProps {
+  onPushCompleted?: () => void;
 }
 
 const ITEM_TYPES = [
@@ -61,6 +56,7 @@ const EMPTY_FORM = {
   push_time: '10:00',
   push_frequency: 'daily',
   push_day: 1,
+  push_sound: 'cash_register',
   amount: 0,
   salary_details: { working_days: 21.75 } as Record<string, number>,
   push_message: '',
@@ -82,6 +78,41 @@ const WEEK_DAYS = [
   { value: 7, label: '周日' },
 ];
 
+const INCOME_TEMPLATES = [
+  {
+    name: '💕 可爱撒娇版',
+    template: '今日到手 {daily_wage} 元\n本月已赚 {month_earned}，好棒呀~\n又是努力赚钱的一天！',
+  },
+  {
+    name: '🎮 游戏风格版',
+    template: '💎 今日金币 +{daily_wage}\n本月累计 {month_earned}\n经验值持续上涨中...',
+  },
+  {
+    name: '📈 打工人版',
+    template: '今日搬砖收入：{daily_wage}\n本月已赚 {month_earned}\n距离财务自由又近了一步！',
+  },
+  {
+    name: '🌸 文艺清新版',
+    template: '今日小确幸：+{daily_wage}\n本月收获 {month_earned}\n生活明朗，万物可爱~',
+  },
+  {
+    name: '🔥 热血励志版',
+    template: '今日战果：¥{daily_wage}\n本月已赚 ¥{month_earned}\n冲鸭！赚钱使我快乐！',
+  },
+  {
+    name: '🐱 猫猫版',
+    template: '喵~今天赚到了 {daily_wage}\n本月已攒 {month_earned} 啦\n小鱼干基金持续增加中...',
+  },
+  {
+    name: '🧮 极简数据版',
+    template: '今日 +{daily_wage}\n本月 +{month_earned}\n第{working_days_passed}个工作日',
+  },
+  {
+    name: '🎀 甜妹版',
+    template: '嘿嘿，今天到手 {daily_wage} 元\n本月已赚 {month_earned} 元\n认真赚钱的我最棒啦~',
+  },
+];
+
 const DEFAULT_SALARY_FIELDS: SalaryField[] = [
   { key: 'base_salary', label: '基本工资', icon: '💼', type: 'income' },
   { key: 'position_allowance', label: '岗位津贴', icon: '📋', type: 'income' },
@@ -99,7 +130,7 @@ const DEFAULT_SALARY_FIELDS: SalaryField[] = [
   { key: 'other_deduction', label: '其他扣款', icon: '📉', type: 'deduction' },
 ];
 
-export const IncomePushManager = () => {
+export const IncomePushManager = ({ onPushCompleted }: IncomePushManagerProps) => {
   const [configs, setConfigs] = useState<IncomeConfig[]>([]);
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -107,13 +138,7 @@ export const IncomePushManager = () => {
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [submitting, setSubmitting] = useState(false);
   const [salaryFields, setSalaryFields] = useState<SalaryField[]>(DEFAULT_SALARY_FIELDS);
-  const [preview, setPreview] = useState<{ title: string; body: string; fullText: string } | null>(null);
-
-  // 推送历史
-  const [pushHistory, setPushHistory] = useState<PushRecord[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
-  const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ title: string; subtitle: string; body: string; fullText: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const insertVariable = (variable: string) => {
@@ -150,19 +175,8 @@ export const IncomePushManager = () => {
     }
   };
 
-  const fetchPushHistory = async () => {
-    try {
-      setHistoryLoading(true);
-      const res = await pushHistoryApi.getByType('income', 50);
-      if (res?.data) setPushHistory(res.data);
-    } catch { /* silent */ } finally {
-      setHistoryLoading(false);
-    }
-  };
-
   useEffect(() => {
     fetchConfigs();
-    fetchPushHistory();
     incomePushApi.getSalaryFields().then(res => {
       if (res?.data) setSalaryFields(res.data);
     }).catch(() => {});
@@ -186,6 +200,7 @@ export const IncomePushManager = () => {
       push_time: config.push_time,
       push_frequency: config.push_frequency || 'daily',
       push_day: config.push_day || 1,
+      push_sound: config.push_sound || 'cash_register',
       amount: config.amount,
       salary_details: { working_days: 21.75, ...details },
       push_message: config.push_message || '',
@@ -299,7 +314,7 @@ export const IncomePushManager = () => {
       const result = await incomePushApi.trigger(id);
       if (result.success) {
         toast.success('推送成功 💰');
-        setTimeout(fetchPushHistory, 1000);
+        onPushCompleted?.();
       } else toast.error('推送失败');
     } catch {
       toast.error('推送失败');
@@ -309,17 +324,12 @@ export const IncomePushManager = () => {
   const formatMoney = (n: number) =>
     Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const formatTime = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
-  };
-
   const getItemTypeMeta = (type: string) => ITEM_TYPES.find(t => t.value === type) || ITEM_TYPES[2];
 
   return (
     <>
       {/* 收入推送模块 */}
-      <Card className="bg-card rounded-3xl shadow-sm border border-border/50 mt-4">
+      <Card className="bg-card rounded-3xl shadow-sm border border-border/50">
         <CardContent className="p-4 sm:p-6">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
@@ -328,7 +338,7 @@ export const IncomePushManager = () => {
               </div>
               <div>
                 <h2 className="text-lg font-bold text-foreground">收入推送</h2>
-                <p className="text-xs text-muted-foreground">{configs.length} 个配置 · {pushHistory.length} 条记录</p>
+                <p className="text-xs text-muted-foreground">{configs.length} 个配置 · {configs.filter(c => c.enabled).length} 个运行中</p>
               </div>
             </div>
             <Button size="sm" onClick={openAddDialog} className="rounded-xl h-9 text-xs bg-emerald-500 hover:bg-emerald-600">
@@ -461,78 +471,6 @@ export const IncomePushManager = () => {
               })}
             </div>
           )}
-
-          {/* 推送历史（合并在同一卡片内） */}
-          <div className="mt-5 pt-4 border-t-2 border-dashed border-border/40">
-            <button
-              type="button"
-              onClick={() => setHistoryExpanded(!historyExpanded)}
-              className="flex items-center justify-between w-full"
-            >
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-amber-500" />
-                <span className="text-sm font-semibold text-foreground">推送历史</span>
-                <Badge variant="outline" className="text-[10px] h-5 bg-amber-50 text-amber-600 border-amber-200">
-                  {pushHistory.length} 条
-                </Badge>
-              </div>
-              {historyExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-            </button>
-
-            {historyExpanded && (
-              <div className="mt-3 animate-fade-in">
-                {historyLoading ? (
-                  <div className="text-center py-6 text-muted-foreground text-sm">
-                    <Loader2 className="w-4 h-4 animate-spin inline mr-2" />加载中...
-                  </div>
-                ) : pushHistory.length === 0 ? (
-                  <div className="text-center py-6">
-                    <p className="text-xs text-muted-foreground/60">暂无推送记录</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
-                    {pushHistory.map(record => (
-                      <div
-                        key={record.id}
-                        className={`rounded-xl border p-3 transition-all cursor-pointer ${
-                          record.status === 'success'
-                            ? 'border-green-200 bg-green-50/50 hover:bg-green-50'
-                            : 'border-red-200 bg-red-50/50 hover:bg-red-50'
-                        } ${expandedRecord === record.id ? 'ring-2 ring-emerald-200' : ''}`}
-                        onClick={() => setExpandedRecord(expandedRecord === record.id ? null : record.id)}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            {record.status === 'success'
-                              ? <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
-                              : <XCircle className="w-4 h-4 text-red-500 shrink-0" />}
-                            <span className="text-lg">💰</span>
-                            <div>
-                              <p className="text-sm font-medium text-foreground leading-tight">{record.target}</p>
-                              <p className="text-[10px] text-muted-foreground mt-0.5">{formatTime(record.created_at)}</p>
-                            </div>
-                          </div>
-                          <Badge variant="outline" className={`text-[10px] h-5 ${
-                            record.status === 'success' ? 'bg-green-100 text-green-700 border-green-200' : 'bg-red-100 text-red-700 border-red-200'
-                          }`}>
-                            {record.status === 'success' ? '成功' : '失败'}
-                          </Badge>
-                        </div>
-                        {expandedRecord === record.id && (
-                          <div className="mt-3 pt-3 border-t border-dashed border-gray-200 animate-fade-in">
-                            <div className="p-3 bg-white/80 rounded-lg">
-                              <p className="text-sm font-bold text-foreground mb-1.5">{record.title}</p>
-                              <p className="text-xs text-foreground/75 whitespace-pre-line leading-relaxed">{record.body}</p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </CardContent>
       </Card>
 
@@ -756,6 +694,23 @@ export const IncomePushManager = () => {
               </div>
             )}
 
+            {/* 消息模板预设 */}
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">📝 消息模板</Label>
+              <p className="text-[10px] text-muted-foreground/60">点击快速套用，也可自行编辑</p>
+              <div className="flex flex-wrap gap-1.5">
+                {INCOME_TEMPLATES.map((tpl, i) => (
+                  <button
+                    key={i} type="button"
+                    onClick={() => setForm({ ...form, push_message: tpl.template })}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-700 hover:bg-amber-100 transition-colors"
+                  >
+                    {tpl.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* 自定义消息（可选） */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -766,7 +721,7 @@ export const IncomePushManager = () => {
                 ref={textareaRef}
                 value={form.push_message || ''}
                 onChange={e => setForm({ ...form, push_message: e.target.value })}
-                placeholder="留空使用默认模板，点击下方变量可快速插入..."
+                placeholder={"第1行 → 通知标题\n第2行 → 副标题\n第3行起 → 正文（可选）"}
                 rows={3}
                 className="rounded-xl border-emerald-200 resize-none text-sm"
               />
@@ -779,13 +734,21 @@ export const IncomePushManager = () => {
                         className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
                         {'{daily_wage}'} <span className="text-emerald-400 ml-1">今日到手</span>
                       </button>
+                      <button type="button" onClick={() => insertVariable('{month_earned}')}
+                        className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
+                        {'{month_earned}'} <span className="text-emerald-400 ml-1">本月已赚</span>
+                      </button>
                       <button type="button" onClick={() => insertVariable('{monthly_net}')}
                         className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
                         {'{monthly_net}'} <span className="text-emerald-400 ml-1">月实发</span>
                       </button>
+                      <button type="button" onClick={() => insertVariable('{working_days_passed}')}
+                        className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
+                        {'{working_days_passed}'} <span className="text-emerald-400 ml-1">已过工作日</span>
+                      </button>
                       <button type="button" onClick={() => insertVariable('{working_days}')}
                         className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
-                        {'{working_days}'} <span className="text-emerald-400 ml-1">工作天数</span>
+                        {'{working_days}'} <span className="text-emerald-400 ml-1">月工作天数</span>
                       </button>
                       <button type="button" onClick={() => insertVariable('{item_name}')}
                         className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-100 transition-colors">
@@ -808,6 +771,28 @@ export const IncomePushManager = () => {
               </div>
             </div>
 
+            {/* 推送铃声 */}
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">🔔 推送铃声</Label>
+              <div className="grid grid-cols-3 gap-1.5 max-h-[200px] overflow-y-auto pr-1">
+                {PUSH_SOUNDS.map(s => (
+                  <button
+                    key={s.value} type="button"
+                    onClick={() => setForm({ ...form, push_sound: s.value })}
+                    className={`flex flex-col items-center px-2 py-2 rounded-xl border text-center transition-all ${
+                      form.push_sound === s.value
+                        ? 'border-emerald-400 bg-emerald-50 ring-1 ring-emerald-300'
+                        : 'border-gray-200 hover:border-emerald-200 hover:bg-emerald-50/50'
+                    }`}
+                  >
+                    <span className="text-base leading-none">{s.label.split(' ')[0]}</span>
+                    <span className="text-[10px] text-foreground/70 mt-0.5">{s.label.split(' ').slice(1).join(' ')}</span>
+                    <span className="text-[9px] text-muted-foreground/50">{s.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* 预览 */}
             {preview && (
               <div className="space-y-1.5">
@@ -815,8 +800,9 @@ export const IncomePushManager = () => {
                   <span>👀</span> 推送预览
                 </p>
                 <div className="p-3 bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl border border-emerald-200">
-                  <p className="text-sm font-bold text-foreground mb-1">{preview.title}</p>
-                  <p className="text-xs text-foreground/80 whitespace-pre-line leading-relaxed">{preview.body}</p>
+                  <p className="text-sm font-bold text-foreground">{preview.title}</p>
+                  {preview.subtitle && <p className="text-xs text-foreground/70 mt-0.5">{preview.subtitle}</p>}
+                  {preview.body && <p className="text-xs text-foreground/60 mt-1 whitespace-pre-line">{preview.body}</p>}
                 </div>
               </div>
             )}

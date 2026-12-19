@@ -1,3 +1,4 @@
+const http = require('http');
 const https = require('https');
 
 class HolidayUtil {
@@ -22,12 +23,22 @@ class HolidayUtil {
     return new Promise((resolve, reject) => {
       const url = `http://timor.tech/api/holiday/info/${dateStr}`;
 
-      https.get(url, (res) => {
-        let data = '';
-        res.on('data', chunk => { data += chunk; });
+      http.get(url, (res) => {
+        const chunks = [];
+        res.on('data', chunk => { chunks.push(chunk); });
         res.on('end', () => {
           try {
-            const result = JSON.parse(data);
+            const raw = Buffer.concat(chunks);
+            let jsonStr;
+            const encoding = (res.headers['content-encoding'] || '').toLowerCase();
+            if (encoding === 'gzip' || encoding === 'x-gzip') {
+              jsonStr = require('zlib').gunzipSync(raw).toString('utf-8');
+            } else if (encoding === 'deflate') {
+              jsonStr = require('zlib').inflateSync(raw).toString('utf-8');
+            } else {
+              jsonStr = raw.toString('utf-8');
+            }
+            const result = JSON.parse(jsonStr);
             if (result.code === 0 && result.type) {
               const t = result.type.type;
               resolve(t === 1 || t === 2);
@@ -105,6 +116,21 @@ class HolidayUtil {
     };
 
     return workdays[year] || [];
+  }
+
+  static countWorkingDaysThisMonth(date = new Date()) {
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const today = date.getDate();
+
+    let count = 0;
+    for (let day = 1; day <= today; day++) {
+      const d = new Date(year, month, day);
+      if (!this.checkFromLocal(d)) {
+        count++;
+      }
+    }
+    return count;
   }
 }
 

@@ -88,7 +88,14 @@ export const userSettingsApi = {
 
 // Push History API
 export const pushHistoryApi = {
-  getAll: () => axios.get(`${API_BASE_URL}/push-history`).then(res => res.data),
+  getAll: (params?: { page?: number; page_size?: number; push_type?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.page_size) qs.set('page_size', String(params.page_size));
+    if (params?.push_type) qs.set('push_type', params.push_type);
+    const query = qs.toString();
+    return axios.get(`${API_BASE_URL}/push-history${query ? `?${query}` : ''}`).then(res => res.data);
+  },
   getRecent: (limit?: number) => axios.get(`${API_BASE_URL}/push-history/recent${limit ? `?limit=${limit}` : ''}`).then(res => res.data),
   getById: (id: string) => axios.get(`${API_BASE_URL}/push-history/${id}`).then(res => res.data),
   create: (data: any) => axios.post(`${API_BASE_URL}/push-history`, data).then(res => res.data),

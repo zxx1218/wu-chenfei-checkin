@@ -22,16 +22,17 @@ class IncomePushConfig {
     const {
       target, device_key = '', item_name, item_type = 'other',
       push_time = '10:00', push_day = 15, push_frequency = 'daily',
-      amount = 0, salary_details = null, push_message = null, enabled = 1
+      amount = 0, salary_details = null, push_message = null,
+      push_sound = 'cash_register', enabled = 1
     } = data;
 
     const [result] = await promisePool.query(
       `INSERT INTO income_push_config 
-       (id, target, device_key, item_name, item_type, push_time, push_day, push_frequency, amount, salary_details, push_message, enabled) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, target, device_key, item_name, item_type, push_time, push_day, push_frequency, amount, salary_details, push_message, push_sound, enabled) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, target, device_key, item_name, item_type, push_time, push_day, push_frequency,
        amount, salary_details ? JSON.stringify(salary_details) : null,
-       push_message, enabled]
+       push_message, push_sound, enabled]
     );
 
     return { id, ...data };
@@ -43,7 +44,8 @@ class IncomePushConfig {
 
     const allowedFields = [
       'target', 'device_key', 'item_name', 'item_type', 'push_time',
-      'push_day', 'push_frequency', 'amount', 'salary_details', 'push_message', 'enabled'
+      'push_day', 'push_frequency', 'amount', 'salary_details', 'push_message',
+      'push_sound', 'enabled'
     ];
 
     for (const field of allowedFields) {

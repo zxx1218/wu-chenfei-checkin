@@ -2,10 +2,98 @@ const WeatherPushSubscription = require('../models/WeatherPushSubscription');
 const PushHistory = require('../models/PushHistory');
 const loggerHelper = require('../utils/loggerHelper');
 const https = require('https');
+const zlib = require('zlib');
 
-// 和风天气API配置
+// 天气API配置
+// 和风天气新账号必须使用控制台分配的专属API Host（配置 VITE_WEATHER_API_HOST）
+// 未配置或请求失败时使用无需Key的 Open-Meteo
 const WEATHER_API_KEY = process.env.VITE_WEATHER_API_KEY || '';
-const WEATHER_API_URL = 'https://devapi.qweather.com/v7/weather/now';
+const WEATHER_API_HOST = (process.env.VITE_WEATHER_API_HOST || '')
+  .trim()
+  .replace(/^https?:\/\//i, '')
+  .replace(/\/+$/, '');
+const QWEATHER_API_URL = WEATHER_API_HOST ? `https://${WEATHER_API_HOST}/v7/weather/now` : '';
+const OPEN_METEO_API_URL = 'https://api.open-meteo.com/v1/forecast';
+
+// WMO天气代码 → 中文天气描述
+const WMO_WEATHER_TEXT = {
+  0: '晴',
+  1: '晴间多云',
+  2: '多云',
+  3: '阴',
+  45: '雾',
+  48: '雾凇',
+  51: '轻度毛毛雨',
+  53: '毛毛雨',
+  55: '浓毛毛雨',
+  56: '冻毛毛雨',
+  57: '强冻毛毛雨',
+  61: '小雨',
+  63: '中雨',
+  65: '大雨',
+  66: '冻雨',
+  67: '强冻雨',
+  71: '小雪',
+  73: '中雪',
+  75: '大雪',
+  77: '雪粒',
+  80: '阵雨',
+  81: '强阵雨',
+  82: '暴雨',
+  85: '阵雪',
+  86: '强阵雪',
+  95: '雷阵雨',
+  96: '雷阵雨伴冰雹',
+  99: '强雷阵雨伴冰雹'
+};
+
+function getWeatherTextByWmoCode(code) {
+  return WMO_WEATHER_TEXT[code] || '未知';
+}
+
+function getWindDirByDegrees(degrees) {
+  const dirs = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
+  const normalized = ((degrees % 360) + 360) % 360;
+  return dirs[Math.round(normalized / 45) % 8];
+}
+
+function getWindScaleBySpeed(speedMs) {
+  const thresholds = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
+  let scale = 0;
+  while (scale < thresholds.length && speedMs >= thresholds[scale]) scale++;
+  return scale;
+}
+
+// 发起HTTPS GET并解析JSON响应（支持gzip/deflate压缩）
+function requestJson(url, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        try {
+          const raw = Buffer.concat(chunks);
+          const encoding = (res.headers['content-encoding'] || '').toLowerCase();
+          let text;
+          if (encoding === 'gzip' || encoding === 'x-gzip') {
+            text = zlib.gunzipSync(raw).toString('utf-8');
+          } else if (encoding === 'deflate') {
+            text = zlib.inflateSync(raw).toString('utf-8');
+          } else {
+            text = raw.toString('utf-8');
+          }
+          resolve({ statusCode: res.statusCode, body: JSON.parse(text) });
+        } catch (error) {
+          reject(new Error(`解析天气响应失败: ${error.message}`));
+        }
+      });
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`天气API请求超时(${timeoutMs}ms)`));
+    });
+    req.on('error', reject);
+  });
+}
 
 // Bark设备Key配置（从环境变量读取，支持VITE_前缀）
 const BARK_DEVICE_KEYS = {
@@ -190,83 +278,97 @@ class WeatherPushService {
     return categoryTemplates[Math.floor(Math.random() * categoryTemplates.length)];
   }
 
+  // 从和风天气获取实时天气（需配置专属API Host）
+  static async fetchQWeather(latitude, longitude) {
+    const url = `${QWEATHER_API_URL}?location=${longitude},${latitude}&key=${WEATHER_API_KEY}`;
+
+    loggerHelper.logBusinessProcess(
+      'WeatherAPI',
+      '请求和风天气数据',
+      { url: url.replace(WEATHER_API_KEY, '***') }
+    );
+
+    const { body: response } = await requestJson(url);
+    if (response.code === '200' && response.now) {
+      return response.now;
+    }
+
+    const detail = response.error
+      ? `${response.error.status} ${response.error.title}: ${response.error.detail}`
+      : `code=${response.code}`;
+    throw new Error(`和风天气API返回错误: ${detail}`);
+  }
+
+  // 从Open-Meteo获取实时天气（无需API Key）
+  static async fetchOpenMeteoWeather(latitude, longitude) {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      current: 'temperature_2m,relative_humidity_2m,weather_code,wind_direction_10m,wind_speed_10m',
+      wind_speed_unit: 'ms',
+      timezone: 'Asia/Shanghai'
+    });
+    const url = `${OPEN_METEO_API_URL}?${params.toString()}`;
+
+    loggerHelper.logBusinessProcess('WeatherAPI', '请求Open-Meteo天气数据', { url });
+
+    const { body: response } = await requestJson(url);
+    const current = response.current;
+    if (!current) {
+      throw new Error(`Open-Meteo返回错误: ${response.reason || '缺少current字段'}`);
+    }
+
+    return {
+      temp: String(Math.round(current.temperature_2m)),
+      text: getWeatherTextByWmoCode(current.weather_code),
+      windDir: getWindDirByDegrees(current.wind_direction_10m),
+      windScale: String(getWindScaleBySpeed(current.wind_speed_10m)),
+      humidity: String(Math.round(current.relative_humidity_2m))
+    };
+  }
+
   // 获取城市天气信息（使用经纬度）
   static async getWeather(latitude = 30.8575, longitude = 120.1255) {
     const startTime = Date.now();
-    try {
-      if (!WEATHER_API_KEY) {
-        loggerHelper.logBusinessProcess(
-          'WeatherAPI',
-          'API Key未配置，使用模拟数据',
-          { latitude, longitude },
-          'warn'
+
+    if (QWEATHER_API_URL && WEATHER_API_KEY) {
+      try {
+        const weather = await this.fetchQWeather(latitude, longitude);
+        loggerHelper.logPerformance(
+          'WeatherAPI_GetQWeather',
+          Date.now() - startTime,
+          {
+            location: `${latitude},${longitude}`,
+            weatherText: weather.text
+          }
         );
-        return this.getMockWeather();
+        return weather;
+      } catch (error) {
+        loggerHelper.logError('和风天气API请求失败，回退到Open-Meteo', error, [
+          '确认 VITE_WEATHER_API_HOST 与 VITE_WEATHER_API_KEY 匹配',
+          '在和风天气控制台查看账号的专属API Host'
+        ]);
       }
-
-      const url = `${WEATHER_API_URL}?location=${longitude},${latitude}&key=${WEATHER_API_KEY}`;
-      
-      loggerHelper.logBusinessProcess(
-        'WeatherAPI',
-        '请求天气数据',
-        { url: url.replace(WEATHER_API_KEY, '***') }
-      );
-      
-      return new Promise((resolve, reject) => {
-        https.get(url, (res) => {
-          let data = '';
-          
-          res.on('data', (chunk) => {
-            data += chunk;
-          });
-          
-          res.on('end', () => {
-            try {
-              const response = JSON.parse(data);
-              if (response.code === '200' && response.now) {
-                loggerHelper.logPerformance(
-                  'WeatherAPI_GetWeather',
-                  Date.now() - startTime,
-                  { 
-                    statusCode: res.statusCode,
-                    location: `${latitude},${longitude}`,
-                    weatherText: response.now.text
-                  }
-                );
-                resolve(response.now);
-              } else {
-                loggerHelper.logError('和风天气API返回错误', new Error(`API Error: ${response.code}`), [
-                  '检查API Key是否正确',
-                  '验证经纬度坐标是否有效',
-                  '查看和风天气API文档'
-                ]);
-                resolve(this.getMockWeather());
-              }
-            } catch (error) {
-              loggerHelper.logError('解析天气数据失败', error);
-              resolve(this.getMockWeather());
-            }
-          });
-        }).on('error', (error) => {
-          loggerHelper.logError('天气API请求失败', error);
-          resolve(this.getMockWeather());
-        });
-      });
-    } catch (error) {
-      loggerHelper.logError('获取天气数据异常', error);
-      return this.getMockWeather();
     }
-  }
 
-  // 模拟天气数据（用于测试或API不可用时）
-  static getMockWeather() {
-    const weathers = [
-      { temp: '22', text: '晴', windDir: '东南风', windScale: '2', humidity: '45' },
-      { temp: '20', text: '多云', windDir: '北风', windScale: '3', humidity: '55' },
-      { temp: '18', text: '小雨', windDir: '东风', windScale: '2', humidity: '70' },
-      { temp: '25', text: '晴间多云', windDir: '南风', windScale: '1', humidity: '40' },
-    ];
-    return weathers[Math.floor(Math.random() * weathers.length)];
+    try {
+      const weather = await this.fetchOpenMeteoWeather(latitude, longitude);
+      loggerHelper.logPerformance(
+        'WeatherAPI_GetOpenMeteo',
+        Date.now() - startTime,
+        {
+          location: `${latitude},${longitude}`,
+          weatherText: weather.text
+        }
+      );
+      return weather;
+    } catch (error) {
+      loggerHelper.logError('获取天气数据失败', error, [
+        '检查服务器网络是否可以访问 api.open-meteo.com',
+        '验证经纬度坐标是否有效'
+      ]);
+      return null;
+    }
   }
 
   // 推送天气消息到Bark
@@ -298,6 +400,14 @@ class WeatherPushService {
       );
       
       const weatherData = await this.getWeather(lat, lon);
+      if (!weatherData) {
+        loggerHelper.logError(
+          `获取${location_name || '默认地区'}天气数据失败，跳过推送给${target}`,
+          new Error('Weather data unavailable'),
+          ['检查天气API网络连通性', '查看上方天气API错误日志']
+        );
+        return false;
+      }
       
       // 生成消息：优先使用自定义模板，否则使用默认模板
       let message;
@@ -330,7 +440,7 @@ class WeatherPushService {
         title: title,
         body: body,
         level: 'active',
-        sound: 'bell',
+        sound: subscription.push_sound || 'bell',
         icon: 'https://picsum.photos/id/10/400/300',
         group: '每日天气提醒',
         url: process.env.VITE_BARK_JUMP_URL || 'http://cheerout.cn:40001',

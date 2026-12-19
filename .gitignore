@@ -13,8 +13,7 @@ dist-ssr
 *.local
 
 # Environment variables
-.env
-!.env.example
+# 所有配置统一在根目录 .env 中维护
 
 # Editor directories and files
 .vscode/*

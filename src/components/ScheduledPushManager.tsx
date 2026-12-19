@@ -9,8 +9,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { weatherPushApi, pushHistoryApi, getDeviceKeyByTarget } from '@/lib/api';
-import { Cloud, Clock, Send, Plus, Trash2, Edit2, MapPin, Eye, Loader2, History, CheckCircle2, XCircle, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { weatherPushApi, getDeviceKeyByTarget } from '@/lib/api';
+import { PUSH_SOUNDS } from '@/lib/pushSounds';
+import { Cloud, Clock, Send, Plus, Trash2, Edit2, MapPin, Eye, Loader2, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 
 interface WeatherSubscription {
   id: string;
@@ -18,6 +19,7 @@ interface WeatherSubscription {
   target: string;
   device_key: string;
   push_time: string;
+  push_sound: string;
   enabled: number;
   message_template?: string | null;
   location_name?: string | null;
@@ -46,14 +48,8 @@ interface DefaultTemplates {
   default: string;
 }
 
-interface WeatherPushRecord {
-  id: string;
-  title: string;
-  body: string;
-  target: string;
-  status: string;
-  push_type: string;
-  created_at: string;
+interface ScheduledPushManagerProps {
+  onPushCompleted?: () => void;
 }
 
 const PRESET_LOCATIONS = [
@@ -68,6 +64,7 @@ const EMPTY_FORM = {
   target: '小菲',
   device_key: '',
   push_time: '07:00',
+  push_sound: 'bell',
   message_template: '',
   location_name: '浙江省湖州市德清县',
   latitude: 30.5425 as number | null,
@@ -81,7 +78,7 @@ const DEFAULT_TEMPLATE_LABELS: Record<string, { emoji: string; label: string }> 
   default: { emoji: '🌈', label: '默认模板' },
 };
 
-export const ScheduledPushManager = () => {
+export const ScheduledPushManager = ({ onPushCompleted }: ScheduledPushManagerProps) => {
   const [subscriptions, setSubscriptions] = useState<WeatherSubscription[]>([]);
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -94,12 +91,6 @@ export const ScheduledPushManager = () => {
   const [defaultTemplates, setDefaultTemplates] = useState<DefaultTemplates | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [expandedDefault, setExpandedDefault] = useState<string | null>(null);
-
-  // 推送历史
-  const [pushHistory, setPushHistory] = useState<WeatherPushRecord[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
-  const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
 
   const fetchSubscriptions = async () => {
     try {
@@ -134,22 +125,9 @@ export const ScheduledPushManager = () => {
     }
   };
 
-  const fetchPushHistory = async () => {
-    try {
-      setHistoryLoading(true);
-      const response = await pushHistoryApi.getByType('weather', 50);
-      if (response?.data) setPushHistory(response.data);
-    } catch {
-      // silent
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
-
   useEffect(() => {
     fetchSubscriptions();
     fetchPresets();
-    fetchPushHistory();
   }, []);
 
   const openAddDialog = () => {
@@ -165,6 +143,7 @@ export const ScheduledPushManager = () => {
       target: sub.target,
       device_key: sub.device_key,
       push_time: sub.push_time,
+      push_sound: sub.push_sound || 'bell',
       message_template: sub.message_template || '',
       location_name: sub.location_name || '',
       latitude: sub.latitude || null,
@@ -282,7 +261,7 @@ export const ScheduledPushManager = () => {
       const result = await weatherPushApi.trigger(target);
       if (result.success) {
         toast.success('推送成功 💕');
-        setTimeout(fetchPushHistory, 1000);
+        onPushCompleted?.();
       } else toast.error('推送失败');
     } catch {
       toast.error('推送失败');
@@ -290,15 +269,6 @@ export const ScheduledPushManager = () => {
   };
 
   const isPreset = (name: string) => PRESET_LOCATIONS.some(l => l.name === name);
-
-  const formatTime = (dateStr: string) => {
-    const d = new Date(dateStr);
-    const month = d.getMonth() + 1;
-    const day = d.getDate();
-    const hour = d.getHours().toString().padStart(2, '0');
-    const min = d.getMinutes().toString().padStart(2, '0');
-    return `${month}月${day}日 ${hour}:${min}`;
-  };
 
   return (
     <>
@@ -311,8 +281,8 @@ export const ScheduledPushManager = () => {
                 <Cloud className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-foreground">定时推送</h2>
-                <p className="text-xs text-muted-foreground">{subscriptions.length} 个订阅</p>
+                <h2 className="text-lg font-bold text-foreground">天气推送</h2>
+                <p className="text-xs text-muted-foreground">{subscriptions.length} 个订阅 · {subscriptions.filter(s => s.enabled).length} 个运行中</p>
               </div>
             </div>
             <div className="flex gap-2">
@@ -451,100 +421,6 @@ export const ScheduledPushManager = () => {
           <p className="text-xs text-muted-foreground/60 text-center mt-4">
             每天会在设定时间自动推送天气消息
           </p>
-        </CardContent>
-      </Card>
-
-      {/* 推送历史卡片 */}
-      <Card className="bg-card rounded-3xl shadow-sm border border-border/50 mt-4">
-        <CardContent className="p-4 sm:p-6">
-          <button
-            type="button"
-            onClick={() => setHistoryExpanded(!historyExpanded)}
-            className="flex items-center justify-between w-full"
-          >
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-violet-100 flex items-center justify-center">
-                <History className="w-5 h-5 text-violet-600" />
-              </div>
-              <div className="text-left">
-                <h2 className="text-lg font-bold text-foreground">推送历史</h2>
-                <p className="text-xs text-muted-foreground">{pushHistory.length} 条记录</p>
-              </div>
-            </div>
-            {historyExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
-          </button>
-
-          {historyExpanded && (
-            <div className="mt-4 animate-fade-in">
-              {historyLoading ? (
-                <div className="text-center py-8 text-muted-foreground text-sm">
-                  <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                  加载中...
-                </div>
-              ) : pushHistory.length === 0 ? (
-                <div className="text-center py-8">
-                  <History className="w-10 h-10 mx-auto mb-2 text-muted-foreground/20" />
-                  <p className="text-sm text-muted-foreground">暂无推送记录</p>
-                  <p className="text-xs text-muted-foreground/60 mt-1">推送成功后会自动记录在这里</p>
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-                  {pushHistory.map(record => (
-                    <div
-                      key={record.id}
-                      className={`rounded-xl border p-3 transition-all cursor-pointer ${
-                        record.status === 'success'
-                          ? 'border-green-200 bg-green-50/50 hover:bg-green-50'
-                          : 'border-red-200 bg-red-50/50 hover:bg-red-50'
-                      } ${expandedRecord === record.id ? 'ring-2 ring-violet-200' : ''}`}
-                      onClick={() => setExpandedRecord(expandedRecord === record.id ? null : record.id)}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          {record.status === 'success' ? (
-                            <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
-                          ) : (
-                            <XCircle className="w-4 h-4 text-red-500 shrink-0" />
-                          )}
-                          <span className="text-2xl">{record.target === '小菲' ? '👸' : '🤴'}</span>
-                          <div>
-                            <p className="text-sm font-medium text-foreground leading-tight">
-                              {record.target}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground mt-0.5">
-                              {formatTime(record.created_at)}
-                            </p>
-                          </div>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] h-5 ${
-                            record.status === 'success'
-                              ? 'bg-green-100 text-green-700 border-green-200'
-                              : 'bg-red-100 text-red-700 border-red-200'
-                          }`}
-                        >
-                          {record.status === 'success' ? '成功' : '失败'}
-                        </Badge>
-                      </div>
-
-                      {/* 展开显示完整内容 */}
-                      {expandedRecord === record.id && (
-                        <div className="mt-3 pt-3 border-t border-dashed border-gray-200 animate-fade-in">
-                          <div className="p-3 bg-white/80 rounded-lg">
-                            <p className="text-sm font-bold text-foreground mb-1.5">{record.title}</p>
-                            <p className="text-xs text-foreground/75 whitespace-pre-line leading-relaxed">
-                              {record.body}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </CardContent>
       </Card>
 
@@ -709,6 +585,28 @@ export const ScheduledPushManager = () => {
                   </p>
                 </div>
               ) : null}
+            </div>
+
+            {/* 推送铃声 */}
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">🔔 推送铃声</Label>
+              <div className="grid grid-cols-3 gap-1.5 max-h-[200px] overflow-y-auto pr-1">
+                {PUSH_SOUNDS.map(s => (
+                  <button
+                    key={s.value} type="button"
+                    onClick={() => setForm({ ...form, push_sound: s.value })}
+                    className={`flex flex-col items-center px-2 py-2 rounded-xl border text-center transition-all ${
+                      form.push_sound === s.value
+                        ? 'border-blue-400 bg-blue-50 ring-1 ring-blue-300'
+                        : 'border-gray-200 hover:border-blue-200 hover:bg-blue-50/50'
+                    }`}
+                  >
+                    <span className="text-base leading-none">{s.label.split(' ')[0]}</span>
+                    <span className="text-[10px] text-foreground/70 mt-0.5">{s.label.split(' ').slice(1).join(' ')}</span>
+                    <span className="text-[9px] text-muted-foreground/50">{s.desc}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
