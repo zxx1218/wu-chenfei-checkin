@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Heart, Loader2, Check } from 'lucide-react';
 import type { DoiRecord } from '@/hooks/useDoiRecords';
+import { useGeolocation } from '@/hooks/useGeolocation';
+import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
 import StickerToggle from './StickerToggle';
@@ -32,12 +34,20 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
   const [oralSex, setOralSex] = useState(false);
   const [oralExplosion, setOralExplosion] = useState(false);
   const [ejaculationMethod, setEjaculationMethod] = useState('');
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [videoUrl, setVideoUrl] = useState('');
+  const [videoFiles, setVideoFiles] = useState<File[]>([]);
+  const [videoUrls, setVideoUrls] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const {
+    status: geoStatus,
+    position: geoPosition,
+    errorMessage: geoError,
+    locate,
+    reset: resetGeo,
+  } = useGeolocation();
 
   useEffect(() => {
+    resetGeo();
     if (record) {
       setDate(record.date || '');
       setTime(record.time || '');
@@ -50,12 +60,21 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
       setOralSex(!!record.oralSex);
       setOralExplosion(!!record.oralExplosion);
       setEjaculationMethod(record.ejaculationMethod || '');
-      setVideoUrl(record.videoUrl || '');
-      setVideoFile(null);
+      setVideoUrls(record.videoUrls || []);
+      setVideoFiles([]);
     }
-  }, [record]);
+  }, [record, resetGeo]);
 
   if (!record) return null;
+
+  const activeLocation =
+    geoStatus === 'success' && geoPosition
+      ? geoPosition
+      : {
+          locationName: record.locationName || '',
+          latitude: record.latitude,
+          longitude: record.longitude,
+        };
 
   const submit = async () => {
     const updatedData: Partial<DoiRecord> = {
@@ -66,12 +85,15 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
       passionScore,
       notes: notes.trim() || null,
       scene: scene || null,
+      locationName: activeLocation.locationName || null,
+      latitude: activeLocation.latitude ?? null,
+      longitude: activeLocation.longitude ?? null,
       femaleOrgasm,
       oralSex,
       oralExplosion,
       ejaculationMethod: ejaculationMethod || null,
-      videoFile: videoFile || undefined,
-      videoUrl: videoFile ? undefined : (videoUrl || null),
+      videoUrls,
+      videoFiles: videoFiles.length > 0 ? videoFiles : undefined,
     };
 
     setUploading(true);
@@ -158,6 +180,18 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
           </div>
 
           <div className="space-y-1.5">
+            <label className="text-xs font-bold text-muted-foreground ml-2">📍 当前位置</label>
+            <LocationField
+              status={geoStatus}
+              locationName={activeLocation.locationName}
+              latitude={activeLocation.latitude}
+              longitude={activeLocation.longitude}
+              errorMessage={geoError}
+              onLocate={locate}
+            />
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground ml-2">🎀 体位（可多选组合）</label>
             <PositionMultiSelect values={position} onChange={setPosition} />
           </div>
@@ -214,9 +248,10 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground ml-2">🎥 视频记录</label>
             <VideoUpload
-              onVideoSelect={setVideoFile}
-              currentVideoUrl={videoUrl}
-              onRemoveCurrentVideo={() => setVideoUrl('')}
+              newFiles={videoFiles}
+              onNewFilesChange={setVideoFiles}
+              existingUrls={videoUrls}
+              onRemoveExistingUrl={(url) => setVideoUrls((prev) => prev.filter((u) => u !== url))}
               uploading={uploading}
               uploadProgress={uploadProgress}
             />

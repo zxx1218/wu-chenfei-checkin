@@ -3,6 +3,7 @@ import { ArrowLeft, Heart, Sparkles } from 'lucide-react';
 import { useDoiRecords } from '@/hooks/useDoiRecords';
 import DoiAddDialog from '@/components/DoiAddDialog';
 import DoiStats from '@/components/DoiStats';
+import DoiLocationMap from '@/components/DoiLocationMap';
 import DoiCharts from '@/components/DoiCharts';
 import DoiSummaryTabs from '@/components/DoiSummaryTabs';
 import DoiHistory from '@/components/DoiHistory';
@@ -52,6 +53,7 @@ const DoiTracker = () => {
         ) : (
           <div className="space-y-6">
             <DoiStats records={records} />
+            <DoiLocationMap records={records} />
             <DoiCharts records={records} />
             <DoiSummaryTabs records={records} />
             <DoiHistory

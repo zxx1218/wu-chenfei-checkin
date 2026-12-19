@@ -5,6 +5,7 @@ const fs = require('fs');
 const loggerHelper = require('../utils/loggerHelper');
 
 const TEMP_DIR = path.join(__dirname, '..', 'uploads', 'temp');
+const MAX_VIDEO_COUNT = 10;
 
 // 确保临时目录存在
 if (!fs.existsSync(TEMP_DIR)) {
@@ -23,7 +24,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 * 1024 }, // 5GB
+  limits: { fileSize: 5 * 1024 * 1024 * 1024, files: MAX_VIDEO_COUNT }, // 单个5GB，最多10个文件
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('video/')) {
       cb(null, true);
@@ -32,6 +33,12 @@ const upload = multer({
     }
   },
 });
+
+// 同时兼容多文件字段 videos 与旧版单文件字段 video
+const uploadVideoFields = upload.fields([
+  { name: 'videos', maxCount: MAX_VIDEO_COUNT },
+  { name: 'video', maxCount: 1 },
+]);
 
 // 上传视频到MinIO（使用文件流，不占内存）
 async function uploadVideoToMinio(filePath, originalName, mimeType, recordData) {
@@ -44,7 +51,8 @@ async function uploadVideoToMinio(filePath, originalName, mimeType, recordData) 
     : new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const timeStr = recordData.time ? recordData.time.replace(/:/g, '') : '';
   const ext = path.extname(originalName) || '.mp4';
-  const timestamp = Date.now();
+  const sequenceSuffix = recordData.sequence ? `-${recordData.sequence + 1}` : '';
+  const timestamp = `${Date.now()}${sequenceSuffix}`;
   const rawName = timeStr
     ? `${dateStr}_${timeStr}_${timestamp}${ext}`
     : `${dateStr}_${timestamp}${ext}`;
@@ -124,37 +132,58 @@ function cleanupTempFile(filePath) {
   }
 }
 
-// 中间件：处理视频上传
-const extractVideoUrl = async (req, res, next) => {
-  if (!req.file) return next();
+// 收集本次请求上传的所有视频文件（兼容 fields 与单文件）
+function collectUploadedFiles(req) {
+  if (req.files && !Array.isArray(req.files)) {
+    return Object.values(req.files).flat();
+  }
+  if (Array.isArray(req.files)) return req.files;
+  return req.file ? [req.file] : [];
+}
 
+// 中间件：处理多视频上传，将所有新视频上传到MinIO并收集URL到 req.uploadedVideoUrls
+const extractVideoUrls = async (req, _res, next) => {
+  const files = collectUploadedFiles(req);
+  req.uploadedVideoUrls = [];
+
+  if (files.length === 0) return next();
+
+  const uploadedUrls = [];
   try {
     const recordData = {
       date: req.body.date,
       time: req.body.time,
     };
 
-    const result = await uploadVideoToMinio(
-      req.file.path,
-      req.file.originalname,
-      req.file.mimetype,
-      recordData
-    );
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const result = await uploadVideoToMinio(
+        file.path,
+        file.originalname,
+        file.mimetype,
+        { ...recordData, sequence: i }
+      );
+      uploadedUrls.push(result.videoUrl);
+    }
 
-    req.body.video_url = result.videoUrl;
+    req.uploadedVideoUrls = uploadedUrls;
     next();
   } catch (error) {
     loggerHelper.logError('处理视频上传失败', error);
+    // 部分文件已上传成功时，回滚清理避免产生孤儿文件
+    await Promise.all(uploadedUrls.map((url) => deleteVideoFromMinio(url)));
     next(error);
   } finally {
     // 无论成功失败，都清理临时文件
-    cleanupTempFile(req.file.path);
+    files.forEach((file) => cleanupTempFile(file.path));
   }
 };
 
 module.exports = {
   upload,
-  extractVideoUrl,
+  uploadVideoFields,
+  extractVideoUrls,
   deleteVideoFromMinio,
   extractFileNameFromUrl,
+  MAX_VIDEO_COUNT,
 };

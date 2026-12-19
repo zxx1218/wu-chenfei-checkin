@@ -9,6 +9,7 @@ import {
   Flower2,
   Heart,
   HeartHandshake,
+  LocateFixed,
   MapPin,
   MessageSquareHeart,
   Play,
@@ -41,6 +42,7 @@ import { format } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/utils';
+import { formatLocationLabel } from '@/lib/location';
 
 // 辅助函数：处理文本中的换行
 const formatTextWithLineBreaks = (text: string) => {
@@ -73,7 +75,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<string | null>(null);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
-  const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
+  const [currentVideoUrls, setCurrentVideoUrls] = useState<string[]>([]);
   const [currentVideoTitle, setCurrentVideoTitle] = useState<string>('');
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
@@ -111,8 +113,9 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
   });
 
   const handlePlayVideo = (r: DoiRecord) => {
-    if (r.videoUrl) {
-      setCurrentVideoUrl(r.videoUrl);
+    const urls = r.videoUrls || [];
+    if (urls.length > 0) {
+      setCurrentVideoUrls(urls);
       setCurrentVideoTitle(`记录视频 - ${r.date} ${r.time}`);
       setVideoDialogOpen(true);
     }
@@ -134,6 +137,8 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
   const renderItem = (r: DoiRecord, key: string) => {
     const positions = (r.position || '').split(/[、,，]/).map(p => p.trim()).filter(Boolean);
     const rating = r.doiRating ? RATING_META[r.doiRating] : undefined;
+    const videoUrls = r.videoUrls || [];
+    const locationLabel = formatLocationLabel(r.locationName, r.latitude, r.longitude);
 
     return (
       <li
@@ -165,7 +170,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
               )}
             </div>
 
-            {(positions.length > 0 || r.scene || rating) && (
+            {(positions.length > 0 || r.scene || rating || locationLabel) && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {positions.map((p, i) => (
                   <span
@@ -181,6 +186,12 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
                     {r.scene}
                   </span>
                 )}
+                {locationLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                    <LocateFixed className="h-2.5 w-2.5" />
+                    {locationLabel}
+                  </span>
+                )}
                 {rating && r.doiRating && (
                   <span className={cn('rounded-md px-1.5 py-0.5 text-[11px] font-medium', rating.className)}>
                     {rating.emoji} {r.doiRating}
@@ -189,19 +200,19 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
               </div>
             )}
 
-            {(r.femaleOrgasm || r.oralSex || r.oralExplosion || r.ejaculationMethod) && (
+            {(!!r.femaleOrgasm || !!r.oralSex || !!r.oralExplosion || !!r.ejaculationMethod) && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {r.femaleOrgasm && (
+                {!!r.femaleOrgasm && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                     <Flower2 className="h-2.5 w-2.5" />高潮
                   </span>
                 )}
-                {r.oralSex && (
+                {!!r.oralSex && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">
                     <HeartHandshake className="h-2.5 w-2.5" />口交
                   </span>
                 )}
-                {r.oralExplosion && (
+                {!!r.oralExplosion && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-400">
                     <Droplets className="h-2.5 w-2.5" />口爆
                   </span>
@@ -222,7 +233,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-1 sm:flex-col sm:items-end">
-            {r.videoUrl && (
+            {videoUrls.length > 0 && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -230,6 +241,11 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
                 onClick={() => handlePlayVideo(r)}
               >
                 <Play />视频
+                {videoUrls.length > 1 && (
+                  <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold tabular-nums text-primary">
+                    {videoUrls.length}
+                  </span>
+                )}
               </Button>
             )}
             <Button
@@ -395,7 +411,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
       <VideoPlayerDialog
         open={videoDialogOpen}
         onOpenChange={setVideoDialogOpen}
-        videoUrl={currentVideoUrl || ''}
+        videos={currentVideoUrls}
         title={currentVideoTitle}
       />
 

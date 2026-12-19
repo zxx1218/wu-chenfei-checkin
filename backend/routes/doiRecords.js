@@ -1,8 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const DoiRecord = require('../models/DoiRecord');
-const { upload, extractVideoUrl, deleteVideoFromMinio } = require('../middlewares/videoUpload');
+const { uploadVideoFields, extractVideoUrls, deleteVideoFromMinio } = require('../middlewares/videoUpload');
 const loggerHelper = require('../utils/loggerHelper');
+
+const mergeVideoUrls = (...lists) => {
+  const result = [];
+  lists.flat().forEach((url) => {
+    if (typeof url === 'string' && url && !result.includes(url)) {
+      result.push(url);
+    }
+  });
+  return result;
+};
 
 // 获取所有DOI记录
 router.get('/', async (req, res) => {
@@ -76,14 +86,19 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// 创建新的DOI记录（支持视频上传）
-router.post('/', upload.single('video'), extractVideoUrl, async (req, res) => {
+// 创建新的DOI记录（支持多视频上传）
+router.post('/', uploadVideoFields, extractVideoUrls, async (req, res) => {
   const startTime = Date.now();
   try {
+    const requestedUrls = DoiRecord.parseVideoUrls(req.body.video_urls);
+    const legacyUrls = req.body.video_url ? [req.body.video_url] : [];
+    const videoUrls = mergeVideoUrls(requestedUrls, legacyUrls, req.uploadedVideoUrls || []);
+
     // 将上传的视频URL合并到请求体中
     const recordData = {
       ...req.body,
-      video_url: req.body.video_url || null
+      video_urls: videoUrls,
+      video_url: videoUrls[0] || null
     };
     
     loggerHelper.logBusinessProcess(
@@ -91,7 +106,7 @@ router.post('/', upload.single('video'), extractVideoUrl, async (req, res) => {
       '接收创建请求（含视频上传）',
       { 
         date: recordData.date,
-        hasVideo: !!recordData.video_url,
+        videoCount: videoUrls.length,
         rating: recordData.rating
       }
     );
@@ -108,6 +123,7 @@ router.post('/', upload.single('video'), extractVideoUrl, async (req, res) => {
     
     res.status(201).json({ data: record });
   } catch (error) {
+    await Promise.all((req.uploadedVideoUrls || []).map((url) => deleteVideoFromMinio(url)));
     loggerHelper.logError('创建DOI记录失败', error, [
       '验证请求参数是否完整（date、time等必填字段）',
       '检查数据库约束是否满足',
@@ -117,38 +133,47 @@ router.post('/', upload.single('video'), extractVideoUrl, async (req, res) => {
   }
 });
 
-// 更新DOI记录（支持视频上传，自动清理旧视频）
-router.put('/:id', upload.single('video'), extractVideoUrl, async (req, res) => {
+// 更新DOI记录（支持多视频上传，自动清理被移除的视频）
+router.put('/:id', uploadVideoFields, extractVideoUrls, async (req, res) => {
   const startTime = Date.now();
   try {
+    const existing = await DoiRecord.findById(req.params.id);
+    if (!existing) {
+      loggerHelper.logBusinessProcess('DoiRecord', '更新记录未找到', { id: req.params.id }, 'warn');
+      return res.status(404).json({ error: '记录未找到' });
+    }
+
+    const existingUrls = existing.video_urls || [];
+    const hasVideoUrlsField = req.body.video_urls !== undefined;
+    // 仅允许保留原有视频URL，新视频只能来自本次上传
+    const requestedUrls = hasVideoUrlsField
+      ? DoiRecord.parseVideoUrls(req.body.video_urls).filter((url) => existingUrls.includes(url))
+      : existingUrls;
+    const videoUrls = mergeVideoUrls(requestedUrls, req.uploadedVideoUrls || []);
+    const removedUrls = existingUrls.filter((url) => !videoUrls.includes(url));
+
     const updateData = {
       ...req.body,
-      video_url: req.body.video_url || undefined,
+      video_urls: videoUrls,
+      video_url: videoUrls[0] || null,
     };
 
     loggerHelper.logBusinessProcess('DoiRecord', '接收更新请求', {
       id: req.params.id,
       fields: Object.keys(updateData),
-      hasNewVideo: !!req.body.video_url,
+      newVideoCount: (req.uploadedVideoUrls || []).length,
+      removedVideoCount: removedUrls.length,
     });
 
-    // 如果上传了新视频，删除旧视频
-    if (req.body.video_url && req.file) {
-      const existing = await DoiRecord.findById(req.params.id);
-      if (existing?.video_url && existing.video_url !== req.body.video_url) {
-        await deleteVideoFromMinio(existing.video_url);
-      }
-    }
-
     const record = await DoiRecord.update(req.params.id, updateData);
-    if (!record) {
-      loggerHelper.logBusinessProcess('DoiRecord', '更新记录未找到', { id: req.params.id }, 'warn');
-      return res.status(404).json({ error: '记录未找到' });
-    }
+
+    // 更新成功后删除被移除的视频
+    await Promise.all(removedUrls.map((url) => deleteVideoFromMinio(url)));
 
     loggerHelper.logDatabaseOperation('UPDATE', 'doi_records', { id: req.params.id, ...updateData }, { success: true, data: record }, startTime);
     res.json({ data: record });
   } catch (error) {
+    await Promise.all((req.uploadedVideoUrls || []).map((url) => deleteVideoFromMinio(url)));
     loggerHelper.logError(`更新DOI记录 ${req.params.id} 失败`, error);
     res.status(500).json({ error: '更新DOI记录失败' });
   }
@@ -172,10 +197,9 @@ router.delete('/:id', async (req, res) => {
       return res.status(500).json({ error: '删除失败' });
     }
 
-    // 删除关联的MinIO视频文件
-    if (existing.video_url) {
-      await deleteVideoFromMinio(existing.video_url);
-    }
+    // 删除关联的MinIO视频文件（可能有多条）
+    const videoUrls = existing.video_urls || [];
+    await Promise.all(videoUrls.map((url) => deleteVideoFromMinio(url)));
 
     loggerHelper.logDatabaseOperation('DELETE', 'doi_records', { id: req.params.id }, { success: true }, startTime);
     res.json({ message: '记录删除成功' });

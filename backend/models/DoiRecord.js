@@ -2,6 +2,60 @@ const { promisePool } = require('../config/db');
 const { v4: uuidv4 } = require('uuid');
 const loggerHelper = require('../utils/loggerHelper');
 
+// 解析视频URL列表，兼容数组、JSON字符串与单个URL
+const parseVideoUrls = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.filter((item) => typeof item === 'string' && item.length > 0);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item) => typeof item === 'string' && item.length > 0);
+      }
+      if (typeof parsed === 'string' && parsed) return [parsed];
+      return [];
+    } catch {
+      return [trimmed];
+    }
+  }
+  return [];
+};
+
+const normalizeVideoUrls = (videoUrls, fallbackVideoUrl) => {
+  const urls = parseVideoUrls(videoUrls);
+  if (urls.length > 0) return urls;
+  return fallbackVideoUrl ? [fallbackVideoUrl] : [];
+};
+
+const toNullableNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
+const normalizeLocationName = (value) => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+};
+
+const normalizeRow = (row) => {
+  if (!row) return row;
+  const videoUrls = normalizeVideoUrls(row.video_urls, row.video_url);
+  return {
+    ...row,
+    video_urls: videoUrls,
+    video_url: videoUrls[0] || null,
+    location_name: row.location_name || null,
+    location_lat: toNullableNumber(row.location_lat),
+    location_lng: toNullableNumber(row.location_lng),
+  };
+};
+
 // 辅助函数：将各种值转换为布尔值
 const convertToBoolean = (value) => {
   if (typeof value === 'boolean') return value;
@@ -38,7 +92,7 @@ class DoiRecord {
     const [rows] = await promisePool.query(
       'SELECT * FROM doi_records ORDER BY created_at DESC'
     );
-    return rows;
+    return rows.map(normalizeRow);
   }
 
   static async findById(id) {
@@ -46,7 +100,7 @@ class DoiRecord {
       'SELECT * FROM doi_records WHERE id = ?',
       [id]
     );
-    return rows[0];
+    return normalizeRow(rows[0]);
   }
 
   static async create(data) {
@@ -54,38 +108,64 @@ class DoiRecord {
     const {
       date, time, duration_minutes, position, passion_score, notes,
       oral_sex, female_orgasm, oral_explosion, ejaculation_method, scene,
+      location_name, location_lat, location_lng,
       partner_overall_score, partner_passion_score, partner_duration_feedback,
-      partner_position_feedback, partner_comment, partner_reviewer, video_url, doi_rating
+      partner_position_feedback, partner_comment, partner_reviewer, doi_rating
     } = data;
+
+    const locationName = normalizeLocationName(location_name);
+    const locationLat = toNullableNumber(location_lat);
+    const locationLng = toNullableNumber(location_lng);
+    const videoUrls = normalizeVideoUrls(data.video_urls, data.video_url);
+    const videoUrl = videoUrls[0] || null;
+    const videoUrlsJson = videoUrls.length > 0 ? JSON.stringify(videoUrls) : null;
 
     const [result] = await promisePool.query(
       `INSERT INTO doi_records (
         id, date, time, duration_minutes, position, passion_score, notes,
         oral_sex, female_orgasm, oral_explosion, ejaculation_method, scene,
+        location_name, location_lat, location_lng,
         partner_overall_score, partner_passion_score, partner_duration_feedback,
-        partner_position_feedback, partner_comment, partner_reviewer, video_url, doi_rating
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        partner_position_feedback, partner_comment, partner_reviewer, video_url, video_urls, doi_rating
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, date, time, duration_minutes, position, passion_score, notes,
-        booleanToDatabaseValue(oral_sex), 
-        booleanToDatabaseValue(female_orgasm), 
-        booleanToDatabaseValue(oral_explosion), 
+        booleanToDatabaseValue(oral_sex),
+        booleanToDatabaseValue(female_orgasm),
+        booleanToDatabaseValue(oral_explosion),
         ejaculation_method, scene,
+        locationName, locationLat, locationLng,
         partner_overall_score, partner_passion_score, partner_duration_feedback,
-        partner_position_feedback, partner_comment, partner_reviewer, video_url || null, doi_rating || null
+        partner_position_feedback, partner_comment, partner_reviewer,
+        videoUrl, videoUrlsJson, doi_rating || null
       ]
     );
 
-    return { id, ...data };
+    return {
+      id,
+      ...data,
+      location_name: locationName,
+      location_lat: locationLat,
+      location_lng: locationLng,
+      video_url: videoUrl,
+      video_urls: videoUrls,
+    };
   }
 
   static async update(id, data) {
     const fields = [];
     const values = [];
 
-    Object.keys(data).forEach(key => {
-      if (data[key] !== undefined) {
-        let value = data[key];
+    const normalizedData = { ...data };
+    if (normalizedData.video_urls !== undefined) {
+      const videoUrls = parseVideoUrls(normalizedData.video_urls);
+      normalizedData.video_urls = videoUrls.length > 0 ? JSON.stringify(videoUrls) : null;
+      normalizedData.video_url = videoUrls[0] || null;
+    }
+
+    Object.keys(normalizedData).forEach(key => {
+      if (normalizedData[key] !== undefined) {
+        let value = normalizedData[key];
         
         // 对于布尔字段，进行相应的转换
         if (['oral_sex', 'female_orgasm', 'oral_explosion'].includes(key)) {
@@ -94,6 +174,13 @@ class DoiRecord {
         // 对于日期时间字段，进行格式化
         else if (['partner_reviewed_at', 'created_at', 'updated_at'].includes(key)) {
             value = formatDateForMySQL(value);
+        }
+        // 定位字段规范化
+        else if (key === 'location_lat' || key === 'location_lng') {
+          value = toNullableNumber(value);
+        }
+        else if (key === 'location_name') {
+          value = normalizeLocationName(value);
         }
         
         fields.push(`${key} = ?`);
@@ -126,8 +213,11 @@ class DoiRecord {
       'SELECT * FROM doi_records WHERE date = ?',
       [date]
     );
-    return rows;
+    return rows.map(normalizeRow);
   }
 }
+
+DoiRecord.parseVideoUrls = parseVideoUrls;
+DoiRecord.normalizeVideoUrls = normalizeVideoUrls;
 
 module.exports = DoiRecord;

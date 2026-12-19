@@ -65,6 +65,9 @@ connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\`;`, (err) => {
         female_orgasm BOOLEAN,
         ejaculation_method VARCHAR(255),
         scene VARCHAR(255),
+        location_name VARCHAR(255) NULL DEFAULT NULL,
+        location_lat DECIMAL(10, 7) NULL DEFAULT NULL,
+        location_lng DECIMAL(10, 7) NULL DEFAULT NULL,
         partner_overall_score INT,
         partner_passion_score INT,
         partner_duration_feedback TEXT,
@@ -72,7 +75,8 @@ connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\`;`, (err) => {
         partner_comment TEXT,
         partner_reviewer VARCHAR(255),
         partner_reviewed_at TIMESTAMP NULL,
-        video_url VARCHAR(500) NULL DEFAULT NULL
+        video_url VARCHAR(500) NULL DEFAULT NULL,
+        video_urls TEXT NULL DEFAULT NULL
       );
     `;
 

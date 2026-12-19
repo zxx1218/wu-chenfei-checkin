@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,7 @@ import {
   Flame,
   Heart,
   Loader2,
+  LocateFixed,
   MapPin,
   NotebookPen,
   Plus,
@@ -24,6 +25,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { NewDoiRecord } from '@/hooks/useDoiRecords';
+import { useGeolocation } from '@/hooks/useGeolocation';
+import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
 import { cn, EJACULATION_METHODS, SCENES } from '@/lib/utils';
@@ -143,10 +146,25 @@ const DoiAddDialog = ({ onAdd }: Props) => {
   const [oralSex, setOralSex] = useState(false);
   const [oralExplosion, setOralExplosion] = useState(false);
   const [ejaculationMethod, setEjaculationMethod] = useState('');
-  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoFiles, setVideoFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pushTargets, setPushTargets] = useState<string[]>([]);
+  const {
+    status: geoStatus,
+    position: geoPosition,
+    errorMessage: geoError,
+    locate,
+    reset: resetGeo,
+  } = useGeolocation();
+
+  useEffect(() => {
+    if (open) {
+      locate();
+    } else {
+      resetGeo();
+    }
+  }, [open, locate, resetGeo]);
 
   const handleDurationChange = (value: number[]) => {
     setDuration(value[0]);
@@ -175,7 +193,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
     setOralSex(false);
     setOralExplosion(false);
     setEjaculationMethod('');
-    setVideoFile(null);
+    setVideoFiles([]);
     setUploading(false);
     setUploadProgress(0);
     setPushTargets([]);
@@ -215,11 +233,14 @@ const DoiAddDialog = ({ onAdd }: Props) => {
       passionScore: passion,
       notes: notes.trim() || undefined,
       scene: scene || undefined,
+      locationName: geoPosition?.locationName || undefined,
+      latitude: geoPosition?.latitude,
+      longitude: geoPosition?.longitude,
       femaleOrgasm,
       oralSex,
       oralExplosion,
       ejaculationMethod: ejaculationMethod || undefined,
-      videoFile: videoFile || undefined,
+      videoFiles: videoFiles.length > 0 ? videoFiles : undefined,
     };
 
     setUploading(true);
@@ -331,6 +352,18 @@ const DoiAddDialog = ({ onAdd }: Props) => {
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div>
+            <FieldLabel icon={LocateFixed}>当前位置</FieldLabel>
+            <LocationField
+              status={geoStatus}
+              locationName={geoPosition?.locationName}
+              latitude={geoPosition?.latitude}
+              longitude={geoPosition?.longitude}
+              errorMessage={geoError}
+              onLocate={locate}
+            />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -466,7 +499,8 @@ const DoiAddDialog = ({ onAdd }: Props) => {
           <div>
             <FieldLabel icon={Video}>视频记录</FieldLabel>
             <VideoUpload
-              onVideoSelect={setVideoFile}
+              newFiles={videoFiles}
+              onNewFilesChange={setVideoFiles}
               uploading={uploading}
               uploadProgress={uploadProgress}
             />

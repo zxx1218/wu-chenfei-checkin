@@ -31,13 +31,19 @@ export const bumpApi = {
 function buildDoiFormData(data: any) {
   const formData = new FormData();
   Object.keys(data).forEach((key) => {
-    if (data[key] !== null && data[key] !== undefined && key !== 'videoFile') {
+    if (key === 'videoFile' || key === 'videoFiles' || key === 'videoUrls') return;
+    if (data[key] !== null && data[key] !== undefined) {
       formData.append(key, data[key]);
     }
   });
-  if (data.videoFile) {
-    formData.append('video', data.videoFile, data.videoFile.name);
-  }
+  const files: File[] = Array.isArray(data.videoFiles)
+    ? data.videoFiles
+    : data.videoFile
+      ? [data.videoFile]
+      : [];
+  files.forEach((file) => {
+    formData.append('videos', file, file.name);
+  });
   return formData;
 }
 
