@@ -99,7 +99,7 @@ async function setupScheduledPushSchedule() {
         cron.schedule(cronExpression, async () => {
           loggerHelper.logScheduledTask(`WeatherPush_${pushTime}`, {}, 'start');
           const WeatherPushService = require('./services/weatherPushService');
-          const result = await WeatherPushService.executeDailyPush();
+          const result = await WeatherPushService.executeDailyPush(pushTime);
           loggerHelper.logScheduledTask(`WeatherPush_${pushTime}`, result, 'end');
         }, {
           timezone: 'Asia/Shanghai'
@@ -148,7 +148,7 @@ async function setupIncomePushSchedule() {
         cron.schedule(cronExpression, async () => {
           loggerHelper.logScheduledTask(`IncomePush_${pushTime}`, {}, 'start');
           const IncomePushService = require('./services/IncomePushService');
-          const result = await IncomePushService.executeDailyPush();
+          const result = await IncomePushService.executeDailyPush(pushTime);
           loggerHelper.logScheduledTask(`IncomePush_${pushTime}`, result, 'end');
         }, {
           timezone: 'Asia/Shanghai'

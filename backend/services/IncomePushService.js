@@ -209,7 +209,7 @@ class IncomePushService {
     }
   }
 
-  static async executeDailyPush() {
+  static async executeDailyPush(pushTime) {
     const startTime = Date.now();
     try {
       const now = new Date();
@@ -227,6 +227,7 @@ class IncomePushService {
       const dayOfWeek = now.getDay() || 7;
 
       const dueConfigs = subscriptions.filter(sub => {
+        if (pushTime && sub.push_time !== pushTime) return false;
         if (sub.item_type === 'salary') return true;
         const freq = sub.push_frequency || 'daily';
         if (freq === 'daily') return true;

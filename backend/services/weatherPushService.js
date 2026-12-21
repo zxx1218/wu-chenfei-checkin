@@ -563,8 +563,8 @@ class WeatherPushService {
     }
   }
 
-  // 执行定时推送任务
-  static async executeDailyPush() {
+  // 执行定时推送任务（传入 pushTime 时仅推送该时间点的订阅）
+  static async executeDailyPush(pushTime) {
     const startTime = Date.now();
     try {
       loggerHelper.logScheduledTask(
@@ -573,14 +573,17 @@ class WeatherPushService {
         'start'
       );
       
-      // 获取所有启用的订阅
-      const subscriptions = await WeatherPushSubscription.findEnabled();
+      // 获取启用的订阅，按推送时间过滤
+      let subscriptions = await WeatherPushSubscription.findEnabled();
+      if (pushTime) {
+        subscriptions = subscriptions.filter(s => s.push_time === pushTime);
+      }
       
       if (subscriptions.length === 0) {
         loggerHelper.logBusinessProcess(
           'DailyWeatherPush',
           '未找到启用的天气推送订阅',
-          {},
+          pushTime ? { pushTime } : {},
           'info'
         );
         return { success: true, message: 'No subscriptions to push' };
@@ -589,7 +592,7 @@ class WeatherPushService {
       loggerHelper.logBusinessProcess(
         'DailyWeatherPush',
         `发现${subscriptions.length}个启用的订阅`,
-        { count: subscriptions.length }
+        { count: subscriptions.length, pushTime }
       );
       
       const results = [];
