@@ -12,6 +12,7 @@ import { useGeolocation, type GeoPosition } from '@/hooks/useGeolocation';
 import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
+import DoiImageUpload from './DoiImageUpload';
 import StickerToggle from './StickerToggle';
 import { SCENES, EJACULATION_METHODS } from '@/lib/utils';
 import { getScenePresetLocation } from '@/lib/location';
@@ -37,6 +38,8 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
   const [ejaculationMethod, setEjaculationMethod] = useState('');
   const [videoFiles, setVideoFiles] = useState<File[]>([]);
   const [videoUrls, setVideoUrls] = useState<string[]>([]);
+  const [images, setImages] = useState<string[]>([]);
+  const [imagesProcessing, setImagesProcessing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [manualPosition, setManualPosition] = useState<GeoPosition | null>(null);
@@ -53,6 +56,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
     resetGeo();
     setManualPosition(null);
     setScenePreset(null);
+    setImagesProcessing(false);
     if (record) {
       setDate(record.date || '');
       setTime(record.time || '');
@@ -67,6 +71,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
       setEjaculationMethod(record.ejaculationMethod || '');
       setVideoUrls(record.videoUrls || []);
       setVideoFiles([]);
+      setImages(record.images || []);
     }
   }, [record, resetGeo]);
 
@@ -128,6 +133,7 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
       ejaculationMethod: ejaculationMethod || null,
       videoUrls,
       videoFiles: videoFiles.length > 0 ? videoFiles : undefined,
+      images,
     };
 
     setUploading(true);
@@ -284,6 +290,16 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
           )}
 
           <div className="space-y-1.5">
+            <label className="text-xs font-bold text-muted-foreground ml-2">🖼️ 图片记录</label>
+            <DoiImageUpload
+              images={images}
+              onChange={setImages}
+              disabled={uploading}
+              onProcessingChange={setImagesProcessing}
+            />
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground ml-2">🎥 视频记录</label>
             <VideoUpload
               newFiles={videoFiles}
@@ -326,19 +342,24 @@ export default function EditDoiDialog({ record, open, onOpenChange, onSave }: Pr
             variant="outline"
             onClick={() => onOpenChange(false)}
             className="flex-1 h-12 rounded-2xl border-2 border-muted bg-muted/40 text-muted-foreground font-bold hover:bg-muted active:scale-95 transition"
-            disabled={uploading}
+            disabled={uploading || imagesProcessing}
           >
             取消
           </Button>
           <Button
             onClick={submit}
-            disabled={uploading}
+            disabled={uploading || imagesProcessing}
             className="flex-[2] h-12 rounded-2xl bg-primary text-primary-foreground font-extrabold shadow-[0_8px_20px_hsl(var(--primary)/0.35)] hover:-translate-y-0.5 hover:bg-primary/90 active:scale-95 transition flex items-center justify-center gap-2"
           >
             {uploading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
                 保存中 {uploadProgress}%
+              </>
+            ) : imagesProcessing ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                图片处理中…
               </>
             ) : (
               '保存更改'

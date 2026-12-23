@@ -43,6 +43,32 @@ const normalizeLocationName = (value) => {
   return trimmed || null;
 };
 
+const isImageDataUrl = (value) =>
+  typeof value === 'string' && /^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(value);
+
+// 解析图片列表（JSON数组字符串或数组，每项为base64 data URL）
+const parseImages = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.filter(isImageDataUrl);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(isImageDataUrl);
+      }
+      if (isImageDataUrl(parsed)) return [parsed];
+      return [];
+    } catch {
+      return isImageDataUrl(trimmed) ? [trimmed] : [];
+    }
+  }
+  return [];
+};
+
 const normalizeRow = (row) => {
   if (!row) return row;
   const videoUrls = normalizeVideoUrls(row.video_urls, row.video_url);
@@ -50,6 +76,7 @@ const normalizeRow = (row) => {
     ...row,
     video_urls: videoUrls,
     video_url: videoUrls[0] || null,
+    images: parseImages(row.images),
     location_name: row.location_name || null,
     location_lat: toNullableNumber(row.location_lat),
     location_lng: toNullableNumber(row.location_lng),
@@ -119,6 +146,8 @@ class DoiRecord {
     const videoUrls = normalizeVideoUrls(data.video_urls, data.video_url);
     const videoUrl = videoUrls[0] || null;
     const videoUrlsJson = videoUrls.length > 0 ? JSON.stringify(videoUrls) : null;
+    const images = parseImages(data.images);
+    const imagesJson = images.length > 0 ? JSON.stringify(images) : null;
 
     const [result] = await promisePool.query(
       `INSERT INTO doi_records (
@@ -126,8 +155,8 @@ class DoiRecord {
         oral_sex, female_orgasm, oral_explosion, ejaculation_method, scene,
         location_name, location_lat, location_lng,
         partner_overall_score, partner_passion_score, partner_duration_feedback,
-        partner_position_feedback, partner_comment, partner_reviewer, video_url, video_urls, doi_rating
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        partner_position_feedback, partner_comment, partner_reviewer, video_url, video_urls, images, doi_rating
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, date, time, duration_minutes, position, passion_score, notes,
         booleanToDatabaseValue(oral_sex),
@@ -137,13 +166,14 @@ class DoiRecord {
         locationName, locationLat, locationLng,
         partner_overall_score, partner_passion_score, partner_duration_feedback,
         partner_position_feedback, partner_comment, partner_reviewer,
-        videoUrl, videoUrlsJson, doi_rating || null
+        videoUrl, videoUrlsJson, imagesJson, doi_rating || null
       ]
     );
 
     return {
       id,
       ...data,
+      images,
       location_name: locationName,
       location_lat: locationLat,
       location_lng: locationLng,
@@ -182,6 +212,11 @@ class DoiRecord {
         else if (key === 'location_name') {
           value = normalizeLocationName(value);
         }
+        // 图片列表序列化为 JSON 字符串（空数组置空）
+        else if (key === 'images') {
+          const images = parseImages(value);
+          value = images.length > 0 ? JSON.stringify(images) : null;
+        }
         
         fields.push(`${key} = ?`);
         values.push(value);
@@ -219,5 +254,6 @@ class DoiRecord {
 
 DoiRecord.parseVideoUrls = parseVideoUrls;
 DoiRecord.normalizeVideoUrls = normalizeVideoUrls;
+DoiRecord.parseImages = parseImages;
 
 module.exports = DoiRecord;

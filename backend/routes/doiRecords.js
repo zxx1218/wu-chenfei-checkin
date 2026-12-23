@@ -14,6 +14,31 @@ const mergeVideoUrls = (...lists) => {
   return result;
 };
 
+const MAX_IMAGES = 9;
+const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
+const MAX_TOTAL_IMAGES_LENGTH = 40 * 1024 * 1024;
+
+const validateImagesInput = (raw) => {
+  if (raw === undefined) {
+    return { provided: false, images: [] };
+  }
+  const images = DoiRecord.parseImages(raw);
+  if (images.length > MAX_IMAGES) {
+    return { error: `最多上传 ${MAX_IMAGES} 张图片` };
+  }
+  if (images.some((img) => img.length > MAX_IMAGE_DATA_URL_LENGTH)) {
+    return { error: '单张图片过大，请压缩后重试' };
+  }
+  const totalLength = images.reduce((sum, img) => sum + img.length, 0);
+  if (totalLength > MAX_TOTAL_IMAGES_LENGTH) {
+    return { error: '图片总大小超出限制，请减少图片数量' };
+  }
+  return { provided: true, images };
+};
+
+const summarizeImagesForLog = (images) =>
+  images && images.length > 0 ? `[${images.length} images]` : images;
+
 // 获取所有DOI记录
 router.get('/', async (req, res) => {
   const startTime = Date.now();
@@ -94,9 +119,17 @@ router.post('/', uploadVideoFields, extractVideoUrls, async (req, res) => {
     const legacyUrls = req.body.video_url ? [req.body.video_url] : [];
     const videoUrls = mergeVideoUrls(requestedUrls, legacyUrls, req.uploadedVideoUrls || []);
 
-    // 将上传的视频URL合并到请求体中
+    const imagesResult = validateImagesInput(req.body.images);
+    if (imagesResult.error) {
+      loggerHelper.logBusinessProcess('DoiRecord', '创建请求图片校验失败', { error: imagesResult.error }, 'warn');
+      await Promise.all((req.uploadedVideoUrls || []).map((url) => deleteVideoFromMinio(url)));
+      return res.status(400).json({ error: imagesResult.error });
+    }
+
+    // 将上传的视频URL与图片列表合并到请求体中
     const recordData = {
       ...req.body,
+      images: imagesResult.images,
       video_urls: videoUrls,
       video_url: videoUrls[0] || null
     };
@@ -107,6 +140,7 @@ router.post('/', uploadVideoFields, extractVideoUrls, async (req, res) => {
       { 
         date: recordData.date,
         videoCount: videoUrls.length,
+        imageCount: imagesResult.images.length,
         rating: recordData.rating
       }
     );
@@ -116,7 +150,7 @@ router.post('/', uploadVideoFields, extractVideoUrls, async (req, res) => {
     loggerHelper.logDatabaseOperation(
       'CREATE',
       'doi_records',
-      recordData,
+      { ...recordData, images: summarizeImagesForLog(imagesResult.images) },
       { success: true, id: record.id, data: record },
       startTime
     );
@@ -152,17 +186,30 @@ router.put('/:id', uploadVideoFields, extractVideoUrls, async (req, res) => {
     const videoUrls = mergeVideoUrls(requestedUrls, req.uploadedVideoUrls || []);
     const removedUrls = existingUrls.filter((url) => !videoUrls.includes(url));
 
+    const imagesResult = validateImagesInput(req.body.images);
+    if (imagesResult.error) {
+      loggerHelper.logBusinessProcess('DoiRecord', '更新请求图片校验失败', { id: req.params.id, error: imagesResult.error }, 'warn');
+      await Promise.all((req.uploadedVideoUrls || []).map((url) => deleteVideoFromMinio(url)));
+      return res.status(400).json({ error: imagesResult.error });
+    }
+
     const updateData = {
       ...req.body,
       video_urls: videoUrls,
       video_url: videoUrls[0] || null,
     };
+    if (imagesResult.provided) {
+      updateData.images = imagesResult.images;
+    } else {
+      delete updateData.images;
+    }
 
     loggerHelper.logBusinessProcess('DoiRecord', '接收更新请求', {
       id: req.params.id,
       fields: Object.keys(updateData),
       newVideoCount: (req.uploadedVideoUrls || []).length,
       removedVideoCount: removedUrls.length,
+      imageCount: imagesResult.provided ? imagesResult.images.length : undefined,
     });
 
     const record = await DoiRecord.update(req.params.id, updateData);
@@ -170,7 +217,13 @@ router.put('/:id', uploadVideoFields, extractVideoUrls, async (req, res) => {
     // 更新成功后删除被移除的视频
     await Promise.all(removedUrls.map((url) => deleteVideoFromMinio(url)));
 
-    loggerHelper.logDatabaseOperation('UPDATE', 'doi_records', { id: req.params.id, ...updateData }, { success: true, data: record }, startTime);
+    loggerHelper.logDatabaseOperation(
+      'UPDATE',
+      'doi_records',
+      { id: req.params.id, ...updateData, images: imagesResult.provided ? summarizeImagesForLog(imagesResult.images) : undefined },
+      { success: true, data: record },
+      startTime
+    );
     res.json({ data: record });
   } catch (error) {
     await Promise.all((req.uploadedVideoUrls || []).map((url) => deleteVideoFromMinio(url)));

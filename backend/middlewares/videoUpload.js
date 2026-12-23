@@ -24,7 +24,8 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 * 1024, files: MAX_VIDEO_COUNT }, // 单个5GB，最多10个文件
+  // 单个视频5GB，最多10个文件；fieldSize 放宽以承载 base64 图片表单字段
+  limits: { fileSize: 5 * 1024 * 1024 * 1024, files: MAX_VIDEO_COUNT, fieldSize: 50 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('video/')) {
       cb(null, true);

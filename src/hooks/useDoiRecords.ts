@@ -28,6 +28,7 @@ export interface DoiRecord {
   ejaculationMethod?: string;
   videoUrls?: string[];
   videoFiles?: File[];
+  images?: string[];
 }
 
 export interface NewDoiRecord {
@@ -47,6 +48,7 @@ export interface NewDoiRecord {
   oralExplosion?: boolean;
   ejaculationMethod?: string;
   videoFiles?: File[];
+  images?: string[];
 }
 
 export interface PartnerReview {
@@ -95,8 +97,65 @@ function parseVideoUrls(value: unknown, fallback?: string | null): string[] {
   return fallback ? [fallback] : [];
 }
 
-function mapRecord(r: any): DoiRecord {
+function parseImages(value: unknown): string[] {
+  const filterValid = (list: unknown[]) =>
+    list.filter(
+      (item): item is string =>
+        typeof item === 'string' && item.startsWith('data:image/'),
+    );
+
+  if (Array.isArray(value)) {
+    return filterValid(value);
+  }
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return filterValid(parsed);
+      }
+      if (typeof parsed === 'string' && parsed.startsWith('data:image/')) {
+        return [parsed];
+      }
+    } catch {
+      if (value.startsWith('data:image/')) return [value];
+    }
+  }
+  return [];
+}
+
+interface RawDoiRecord {
+  id: string;
+  date: string;
+  time: string;
+  duration_minutes?: number | null;
+  position?: string | null;
+  passion_score?: number | null;
+  notes?: string | null;
+  doi_rating?: DoiRecord['doiRating'] | null;
+  created_at?: string;
+  partner_overall_score?: number | null;
+  partner_passion_score?: number | null;
+  partner_duration_feedback?: string | null;
+  partner_position_feedback?: string | null;
+  partner_comment?: string | null;
+  partner_reviewer?: string | null;
+  partner_reviewed_at?: string | null;
+  scene?: string | null;
+  location_name?: string | null;
+  location_lat?: unknown;
+  location_lng?: unknown;
+  female_orgasm?: unknown;
+  oral_sex?: unknown;
+  oral_explosion?: unknown;
+  ejaculation_method?: string | null;
+  video_urls?: unknown;
+  video_url?: string | null;
+  images?: unknown;
+}
+
+function mapRecord(r: RawDoiRecord): DoiRecord {
   const videoUrls = parseVideoUrls(r.video_urls, r.video_url);
+  const images = parseImages(r.images);
   return {
     id: r.id,
     date: r.date,
@@ -123,11 +182,13 @@ function mapRecord(r: any): DoiRecord {
     oralExplosion: toBooleanOrUndefined(r.oral_explosion),
     ejaculationMethod: r.ejaculation_method || undefined,
     videoUrls: videoUrls.length > 0 ? videoUrls : undefined,
+    images: images.length > 0 ? images : undefined,
   };
 }
 
 function toApiFields(data: Partial<DoiRecord> | NewDoiRecord) {
   const videoUrls = 'videoUrls' in data ? data.videoUrls : undefined;
+  const images = 'images' in data ? data.images : undefined;
   return {
     date: data.date,
     time: data.time,
@@ -147,6 +208,8 @@ function toApiFields(data: Partial<DoiRecord> | NewDoiRecord) {
     // 编辑时显式传递保留的已有视频列表（空数组表示全部移除）
     video_urls: videoUrls !== undefined ? JSON.stringify(videoUrls) : undefined,
     videoFiles: data.videoFiles,
+    // 编辑时显式传递图片列表（空数组表示清空图片）
+    images: images !== undefined ? JSON.stringify(images) : undefined,
   };
 }
 
@@ -158,7 +221,7 @@ export function useDoiRecords() {
     try {
       const data = await doiApi.getAll();
       if (data?.data && Array.isArray(data.data)) {
-        setRecords(data.data.map(mapRecord));
+        setRecords((data.data as RawDoiRecord[]).map(mapRecord));
       }
     } catch (error) {
       console.error('Error fetching doi records:', error);

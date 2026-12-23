@@ -12,6 +12,7 @@ import {
   Clock3,
   Flame,
   Heart,
+  ImagePlus,
   Loader2,
   LocateFixed,
   MapPin,
@@ -29,6 +30,7 @@ import { useGeolocation, type GeoPosition } from '@/hooks/useGeolocation';
 import LocationField from './LocationField';
 import PositionMultiSelect from './PositionMultiSelect';
 import VideoUpload from './VideoUpload';
+import DoiImageUpload from './DoiImageUpload';
 import { cn, EJACULATION_METHODS, SCENES } from '@/lib/utils';
 import { getScenePresetLocation } from '@/lib/location';
 import { barkApi } from '@/lib/barkApi';
@@ -148,6 +150,8 @@ const DoiAddDialog = ({ onAdd }: Props) => {
   const [oralExplosion, setOralExplosion] = useState(false);
   const [ejaculationMethod, setEjaculationMethod] = useState('');
   const [videoFiles, setVideoFiles] = useState<File[]>([]);
+  const [images, setImages] = useState<string[]>([]);
+  const [imagesProcessing, setImagesProcessing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pushTargets, setPushTargets] = useState<string[]>([]);
@@ -226,6 +230,8 @@ const DoiAddDialog = ({ onAdd }: Props) => {
     setOralExplosion(false);
     setEjaculationMethod('');
     setVideoFiles([]);
+    setImages([]);
+    setImagesProcessing(false);
     setUploading(false);
     setUploadProgress(0);
     setPushTargets([]);
@@ -274,6 +280,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
       oralExplosion,
       ejaculationMethod: ejaculationMethod || undefined,
       videoFiles: videoFiles.length > 0 ? videoFiles : undefined,
+      images: images.length > 0 ? images : undefined,
     };
 
     setUploading(true);
@@ -534,6 +541,16 @@ const DoiAddDialog = ({ onAdd }: Props) => {
           </div>
 
           <div>
+            <FieldLabel icon={ImagePlus}>图片记录</FieldLabel>
+            <DoiImageUpload
+              images={images}
+              onChange={setImages}
+              disabled={uploading}
+              onProcessingChange={setImagesProcessing}
+            />
+          </div>
+
+          <div>
             <FieldLabel icon={Video}>视频记录</FieldLabel>
             <VideoUpload
               newFiles={videoFiles}
@@ -619,7 +636,7 @@ const DoiAddDialog = ({ onAdd }: Props) => {
               type="button"
               variant="outline"
               onClick={() => setOpen(false)}
-              disabled={uploading}
+              disabled={uploading || imagesProcessing}
               className="h-11 flex-1 rounded-xl border-border/70 bg-background font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-[0.98]"
             >
               取消
@@ -627,13 +644,18 @@ const DoiAddDialog = ({ onAdd }: Props) => {
             <Button
               type="button"
               onClick={submit}
-              disabled={uploading}
+              disabled={uploading || imagesProcessing}
               className="h-11 flex-[1.8] gap-2 rounded-xl bg-gradient-to-r from-primary to-[hsl(350,75%,62%)] font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:brightness-105 hover:shadow-xl hover:shadow-primary/30 active:scale-[0.98] disabled:opacity-70"
             >
               {uploading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   上传中 {uploadProgress}%
+                </>
+              ) : imagesProcessing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  图片处理中…
                 </>
               ) : (
                 <>

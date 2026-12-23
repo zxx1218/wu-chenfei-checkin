@@ -76,7 +76,8 @@ connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\`;`, (err) => {
         partner_reviewer VARCHAR(255),
         partner_reviewed_at TIMESTAMP NULL,
         video_url VARCHAR(500) NULL DEFAULT NULL,
-        video_urls TEXT NULL DEFAULT NULL
+        video_urls TEXT NULL DEFAULT NULL,
+        images LONGTEXT NULL DEFAULT NULL
       );
     `;
 

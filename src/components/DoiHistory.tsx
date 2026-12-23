@@ -22,6 +22,7 @@ import { DoiRecord, PartnerReview } from '@/hooks/useDoiRecords';
 import DoiReviewDialog from './DoiReviewDialog';
 import EditDoiDialog from './EditDoiDialog';
 import { VideoPlayerDialog } from './VideoPlayerDialog';
+import ImagePreviewDialog from './ImagePreviewDialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -77,6 +78,11 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [currentVideoUrls, setCurrentVideoUrls] = useState<string[]>([]);
   const [currentVideoTitle, setCurrentVideoTitle] = useState<string>('');
+  const [imagePreview, setImagePreview] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
   // 对记录进行排序：先按日期降序，再按时间降序
@@ -138,6 +144,7 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
     const positions = (r.position || '').split(/[、,，]/).map(p => p.trim()).filter(Boolean);
     const rating = r.doiRating ? RATING_META[r.doiRating] : undefined;
     const videoUrls = r.videoUrls || [];
+    const images = r.images || [];
     const locationLabel = formatLocationLabel(r.locationName, r.latitude, r.longitude);
 
     return (
@@ -229,6 +236,38 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
               <p className="rounded-xl border border-border/50 bg-background/70 px-3 py-2 text-xs italic leading-relaxed text-muted-foreground break-words whitespace-pre-line">
                 “{formatTextWithLineBreaks(r.notes)}”
               </p>
+            )}
+
+            {images.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {images.map((src, index) => (
+                  <button
+                    key={`${index}-${src.slice(-24)}`}
+                    type="button"
+                    onClick={() =>
+                      setImagePreview({
+                        images,
+                        index,
+                        title: `记录图片 - ${r.date} ${r.time}`,
+                      })
+                    }
+                    aria-label={`查看第 ${index + 1} 张图片`}
+                    className="relative h-16 w-16 overflow-hidden rounded-xl border border-border/60 bg-muted/20 transition-all hover:border-primary/50 hover:shadow-sm active:scale-95 sm:h-[72px] sm:w-[72px]"
+                  >
+                    <img
+                      src={src}
+                      alt={`记录图片 ${index + 1}`}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                    {images.length > 1 && (
+                      <span className="absolute bottom-1 right-1 flex h-4 min-w-4 items-center justify-center rounded bg-black/55 px-1 text-[9px] font-bold tabular-nums text-white backdrop-blur-sm">
+                        {index + 1}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
@@ -413,6 +452,14 @@ const DoiHistory = ({ records, onDelete, onSaveReview, onEdit }: Props) => {
         onOpenChange={setVideoDialogOpen}
         videos={currentVideoUrls}
         title={currentVideoTitle}
+      />
+
+      <ImagePreviewDialog
+        open={!!imagePreview}
+        onOpenChange={(v) => !v && setImagePreview(null)}
+        images={imagePreview?.images || []}
+        initialIndex={imagePreview?.index ?? 0}
+        title={imagePreview?.title}
       />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
